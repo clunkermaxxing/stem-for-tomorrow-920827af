@@ -1,0 +1,675 @@
+import {
+  MAX_TRIALS,
+  MIN_TRIALS,
+  PlanLinkError,
+  buildAssumptionNote,
+  buildDecisionRule,
+  buildHypothesis,
+  buildPlanningTable,
+  buildProtocolText,
+  buildShareUrl,
+  buildValidityChecks,
+  decodePlan,
+  formatNumber,
+  parseDecimal,
+  sampleSizePerCondition,
+  validatePlan,
+} from './logic.mjs';
+
+const STORAGE_KEY = 'testable.plan.v1';
+const FIELD_IDS = [
+  'question',
+  'conditionA',
+  'conditionB',
+  'outcome',
+  'unit',
+  'direction',
+  'sigma',
+  'delta',
+];
+const FIELD_LABELS = {
+  question: 'Question',
+  conditionA: 'Condition A',
+  conditionB: 'Condition B',
+  outcome: 'Outcome',
+  unit: 'Unit',
+  direction: 'Prediction',
+  sigma: 'Typical variation',
+  delta: 'Smallest difference',
+};
+
+const EXAMPLES = [
+  {
+    label: 'Walk & recall',
+    values: {
+      question: 'Does a 10-minute walk before a quiz improve recall?',
+      conditionA: 'Sit quietly for 10 minutes',
+      conditionB: 'Walk for 10 minutes',
+      outcome: 'Quiz score',
+      unit: 'points',
+      sigma: 8,
+      delta: 4,
+      direction: 'higher',
+    },
+  },
+  {
+    label: 'Light & seedlings',
+    values: {
+      question: 'Does blue light change seedling height after two weeks?',
+      conditionA: 'White light',
+      conditionB: 'Blue light',
+      outcome: 'Height after 14 days',
+      unit: 'cm',
+      sigma: 1.8,
+      delta: 1,
+      direction: 'different',
+    },
+  },
+  {
+    label: 'Spaced practice',
+    values: {
+      question: 'Does spaced practice improve weekly test scores?',
+      conditionA: 'Massed practice',
+      conditionB: 'Spaced practice',
+      outcome: 'Weekly test score',
+      unit: 'points',
+      sigma: 10,
+      delta: 5,
+      direction: 'higher',
+    },
+  },
+];
+
+const form = document.getElementById('plan-form');
+const errorSummary = document.getElementById('form-error-summary');
+const loadNote = document.getElementById('load-note');
+const storageNote = document.getElementById('storage-note');
+const resultEmpty = document.getElementById('result-empty');
+const resultFilled = document.getElementById('result-filled');
+const resultPanel = document.getElementById('result-panel');
+const emptyNote = document.getElementById('empty-note');
+const exportStatus = document.getElementById('export-status');
+const fallbackWrap = document.getElementById('fallback-wrap');
+const fallbackText = document.getElementById('fallback-text');
+const shareUrlInput = document.getElementById('share-url');
+const liveStatus = document.getElementById('live-status');
+
+let currentPlan = null;
+let currentSize = null;
+let currentChecks = [];
+let storageEnabled = true;
+let exampleIndex = 0;
+let liveTimer = null;
+
+function storageIsAvailable() {
+  try {
+    const probe = '__testable_probe__';
+    window.localStorage.setItem(probe, '1');
+    window.localStorage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function showStorageNote() {
+  storageNote.textContent =
+    'This browser blocked local storage (or it is full). Your plan stays in this tab only — copy the share link before closing.';
+  storageNote.hidden = false;
+}
+
+function setLoadNote(message) {
+  loadNote.textContent = message;
+  loadNote.hidden = !message;
+}
+
+function setExportStatus(message, tone = '') {
+  exportStatus.textContent = message;
+  exportStatus.hidden = !message;
+  exportStatus.className = 'export-status';
+  if (message && tone) exportStatus.classList.add(`is-${tone}`);
+}
+
+function clearFallback() {
+  fallbackWrap.hidden = true;
+  fallbackText.value = '';
+}
+
+function clearFieldErrors() {
+  for (const id of FIELD_IDS) {
+    const field = document.getElementById(id);
+    const error = document.getElementById(`${id}-error`);
+    if (field) field.removeAttribute('aria-invalid');
+    if (error) {
+      error.textContent = '';
+      error.hidden = true;
+    }
+  }
+  errorSummary.replaceChildren();
+  errorSummary.hidden = true;
+}
+
+function showErrors(errors) {
+  clearFieldErrors();
+
+  const title = document.createElement('p');
+  title.className = 'error-summary__title';
+  title.textContent = 'Check these fields';
+  const list = document.createElement('ul');
+
+  let firstField = null;
+  for (const [key, message] of Object.entries(errors)) {
+    const field = document.getElementById(key);
+    const error = document.getElementById(`${key}-error`);
+
+    if (field) {
+      field.setAttribute('aria-invalid', 'true');
+      if (!firstField) firstField = field;
+    }
+    if (error) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = `#${key}`;
+    link.textContent = `${FIELD_LABELS[key] || key}: ${message}`;
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      if (field) field.focus();
+    });
+    item.appendChild(link);
+    list.appendChild(item);
+  }
+
+  errorSummary.append(title, list);
+  errorSummary.hidden = false;
+
+  if (firstField) {
+    firstField.focus();
+  } else {
+    errorSummary.focus();
+  }
+}
+
+function clearErrorFor(target) {
+  if (!FIELD_IDS.includes(target.id)) return;
+  const error = document.getElementById(`${target.id}-error`);
+  if (error) {
+    error.textContent = '';
+    error.hidden = true;
+  }
+  target.removeAttribute('aria-invalid');
+  errorSummary.hidden = true;
+}
+
+function invalidateRenderedPlan() {
+  if (!currentPlan) return;
+  if (liveTimer) {
+    window.clearTimeout(liveTimer);
+    liveTimer = null;
+  }
+  currentPlan = null;
+  currentSize = null;
+  currentChecks = [];
+  shareUrlInput.value = '';
+  setExportStatus('');
+  clearFallback();
+  showEmptyState('The form changed. Build the plan again to refresh the card.');
+  liveStatus.textContent = 'The form changed. Build the plan again to refresh the card.';
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {
+    // The stale fragment is harmless if History API is unavailable.
+  }
+}
+
+function readForm() {
+  return {
+    question: document.getElementById('question').value,
+    conditionA: document.getElementById('conditionA').value,
+    conditionB: document.getElementById('conditionB').value,
+    outcome: document.getElementById('outcome').value,
+    unit: document.getElementById('unit').value,
+    direction: document.getElementById('direction').value,
+    sigma: parseDecimal(document.getElementById('sigma').value),
+    delta: parseDecimal(document.getElementById('delta').value),
+  };
+}
+
+function applyPlanToForm(plan) {
+  for (const key of ['question', 'conditionA', 'conditionB', 'outcome', 'unit']) {
+    document.getElementById(key).value = plan[key];
+  }
+  document.getElementById('sigma').value = String(plan.sigma);
+  document.getElementById('delta').value = String(plan.delta);
+  document.getElementById('direction').value = plan.direction;
+}
+
+function formatDate(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+function showEmptyState(message = '') {
+  resultFilled.hidden = true;
+  resultEmpty.hidden = false;
+  emptyNote.textContent = message;
+  emptyNote.hidden = !message;
+}
+
+function renderChecks(checks) {
+  const list = document.getElementById('out-checks');
+  list.replaceChildren();
+  for (const check of checks) {
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = `${check.title}. `;
+    item.append(title, document.createTextNode(check.body));
+    list.appendChild(item);
+  }
+}
+
+function renderTable(plan) {
+  const body = document.getElementById('out-table');
+  body.replaceChildren();
+  const rows = buildPlanningTable(plan.sigma);
+
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = `${formatNumber(row.ratio)}× typical variation`;
+
+    const td = document.createElement('td');
+    td.textContent = row.capped ? `${MAX_TRIALS} (capped)` : String(row.n);
+    if (row.capped) td.title = `The formula asks for ${row.unclamped}`;
+
+    if (Math.abs(plan.delta / plan.sigma - row.ratio) < 1e-9) {
+      tr.classList.add('is-current');
+      const marker = document.createElement('span');
+      marker.className = 'sr-only';
+      marker.textContent = ' — your plan';
+      th.appendChild(marker);
+    }
+
+    tr.append(th, td);
+    body.appendChild(tr);
+  }
+}
+
+function renderWarnings(warnings) {
+  const box = document.getElementById('out-warnings');
+  const remaining = warnings.filter(
+    (warning) => warning.code !== 'capped' && warning.code !== 'floored',
+  );
+
+  if (remaining.length === 0) {
+    box.replaceChildren();
+    box.hidden = true;
+    return;
+  }
+
+  const title = document.createElement('p');
+  title.className = 'warnings__title';
+  title.textContent = 'Worth checking';
+  const list = document.createElement('ul');
+  for (const warning of remaining) {
+    const item = document.createElement('li');
+    item.textContent = warning.message;
+    list.appendChild(item);
+  }
+  box.replaceChildren(title, list);
+  box.hidden = false;
+}
+
+function renderResult(plan, warnings) {
+  const size = sampleSizePerCondition(plan.sigma, plan.delta);
+  const checks = buildValidityChecks(plan);
+
+  currentPlan = plan;
+  currentSize = size;
+  currentChecks = checks;
+
+  document.getElementById('out-question').textContent = plan.question;
+  document.getElementById('out-n').textContent = String(size.planned);
+  document.getElementById('out-total').textContent = String(size.planned * 2);
+  document.getElementById('out-delta').textContent = formatNumber(plan.delta);
+  document.getElementById('out-delta-unit').textContent = `${plan.unit} to detect`;
+  document.getElementById('out-inputs').textContent = `Typical variation ${formatNumber(plan.sigma)} ${plan.unit} · 95% confidence · 80% power`;
+  document.getElementById('out-assumption').textContent = buildAssumptionNote(plan, size);
+  document.getElementById('out-rule').textContent = buildDecisionRule(plan, size.planned);
+  document.getElementById('out-hypothesis').textContent = buildHypothesis(plan);
+  document.getElementById('out-iv').textContent = `${plan.conditionA} vs ${plan.conditionB}`;
+  document.getElementById('out-dv').textContent = `${plan.outcome} (${plan.unit})`;
+
+  renderChecks(checks);
+  renderTable(plan);
+  renderWarnings(warnings);
+
+  const capNote = document.getElementById('out-cap-note');
+  if (size.capped) {
+    capNote.textContent = `Your target needs ${size.unclamped} per condition by the formula. The card is capped at ${MAX_TRIALS}; increase the smallest difference or reduce variation.`;
+    capNote.hidden = false;
+  } else if (size.floored) {
+    capNote.textContent = `The formula suggests ${size.unclamped} per condition. The card enforces a minimum of ${MIN_TRIALS} per condition.`;
+    capNote.hidden = false;
+  } else {
+    capNote.textContent = '';
+    capNote.hidden = true;
+  }
+
+  document.getElementById('print-date').textContent = `Generated ${formatDate()}`;
+  resultEmpty.hidden = true;
+  resultFilled.hidden = false;
+  clearFallback();
+  setExportStatus('');
+}
+
+function announceResult(plan, warnings) {
+  const size = sampleSizePerCondition(plan.sigma, plan.delta);
+  let message = `Plan built: ${size.planned} observations per condition, ${size.planned * 2} total observations.`;
+  if (size.capped) {
+    message += ` The formula asked for ${size.unclamped} per condition, so the plan is capped.`;
+  }
+  if (warnings.some((warning) => warning.code === 'large-delta' || warning.code === 'small-delta')) {
+    message += ' Check the warnings.';
+  }
+
+  if (liveTimer) window.clearTimeout(liveTimer);
+  liveStatus.textContent = '';
+  liveTimer = window.setTimeout(() => {
+    liveStatus.textContent = message;
+  }, 40);
+}
+
+function maybeScrollToResult() {
+  if (typeof window.matchMedia !== 'function') return;
+  if (!window.matchMedia('(max-width: 900px)').matches) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  resultPanel.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+}
+
+function persist(plan) {
+  try {
+    if (!storageEnabled) throw new Error('Storage is unavailable.');
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, plan }));
+    storageEnabled = true;
+    storageNote.hidden = true;
+  } catch {
+    storageEnabled = false;
+    showStorageNote();
+  }
+}
+
+function readSavedPlan() {
+  if (!storageEnabled) return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.v !== 1 || !parsed.plan) return null;
+    const result = validatePlan(parsed.plan);
+    return result.ok ? result.plan : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildFromValues(values, options = {}) {
+  const result = validatePlan(values);
+
+  if (!result.ok) {
+    showErrors(result.errors);
+    showEmptyState('Fix the highlighted fields to build the plan.');
+    setExportStatus('');
+    clearFallback();
+    currentPlan = null;
+    currentSize = null;
+    currentChecks = [];
+    shareUrlInput.value = '';
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      // A browser without History API still gets the inline errors.
+    }
+    return false;
+  }
+
+  renderResult(result.plan, result.warnings);
+  setLoadNote('');
+
+  let shareUrl = '';
+  try {
+    shareUrl = buildShareUrl(window.location.href, result.plan);
+  } catch {
+    shareUrl = '';
+  }
+  shareUrlInput.value = shareUrl;
+
+  if (options.updateHash !== false && shareUrl) {
+    try {
+      const token = shareUrl.slice(shareUrl.indexOf('#p=') + 3);
+      window.history.replaceState(null, '', `#p=${token}`);
+    } catch {
+      // The share link still works even if the address bar cannot be updated.
+    }
+  }
+  if (options.save !== false) persist(result.plan);
+
+  if (options.announce !== false) {
+    announceResult(result.plan, result.warnings);
+    maybeScrollToResult();
+  }
+  return true;
+}
+
+function loadExample(index) {
+  const example = EXAMPLES[index % EXAMPLES.length];
+  exampleIndex = (index + 1) % EXAMPLES.length;
+  applyPlanToForm(example.values);
+  clearFieldErrors();
+  setLoadNote('');
+  const success = buildFromValues(readForm(), { announce: true, updateHash: true, save: true });
+  if (success) {
+    setExportStatus(`Loaded the “${example.label}” example. Edit any field and build again.`, 'ok');
+  }
+}
+
+async function copyText(text, successMessage) {
+  clearFallback();
+
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      throw new Error('Clipboard API unavailable');
+    }
+    await navigator.clipboard.writeText(text);
+    setExportStatus(successMessage, 'ok');
+    return;
+  } catch {
+    // Fall through to the local selection fallback.
+  }
+
+  const scratch = document.createElement('textarea');
+  scratch.value = text;
+  scratch.setAttribute('readonly', '');
+  scratch.setAttribute('aria-hidden', 'true');
+  scratch.className = 'copy-scratch';
+  document.body.appendChild(scratch);
+  scratch.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+  scratch.remove();
+
+  if (copied) {
+    setExportStatus(successMessage, 'ok');
+    return;
+  }
+
+  fallbackText.value = text;
+  fallbackWrap.hidden = false;
+  fallbackText.focus();
+  fallbackText.select();
+  setExportStatus('Automatic copy was blocked. The text is selected below — press Ctrl/Cmd+C.', 'warn');
+}
+
+function restoreFromHash() {
+  if (!window.location.hash.startsWith('#p=')) return 'none';
+
+  try {
+    const plan = decodePlan(window.location.hash.slice(3));
+    applyPlanToForm(plan);
+    const success = buildFromValues(plan, { announce: false, updateHash: false, save: true });
+    if (success) {
+      setExportStatus('Loaded this plan from the share link.', 'ok');
+    }
+    return 'loaded';
+  } catch (error) {
+    const message =
+      error instanceof PlanLinkError
+        ? error.message
+        : 'This share link could not be read.';
+    setLoadNote(`${message} The form is ready for a new plan.`);
+    showEmptyState('This share link is damaged or from an older version. Build a new plan below.');
+    currentPlan = null;
+    currentSize = null;
+    currentChecks = [];
+    shareUrlInput.value = '';
+    setExportStatus('');
+    clearFallback();
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      // Leave the bad fragment alone if History API is unavailable.
+    }
+    return 'failed';
+  }
+}
+
+function restoreOnLoad() {
+  if (restoreFromHash() !== 'none') return;
+
+  const saved = readSavedPlan();
+  if (saved) {
+    applyPlanToForm(saved);
+    const success = buildFromValues(saved, { announce: false, updateHash: false, save: false });
+    if (success) {
+      setExportStatus('Restored the last plan saved in this browser.', 'ok');
+    }
+  }
+}
+
+function resetAll() {
+  form.reset();
+  document.getElementById('direction').value = 'higher';
+  clearFieldErrors();
+  setLoadNote('');
+  setExportStatus('');
+  clearFallback();
+  showEmptyState();
+  currentPlan = null;
+  currentSize = null;
+  currentChecks = [];
+  shareUrlInput.value = '';
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage was already unavailable; the visible note explains the fallback.
+  }
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {
+    // Nothing else is required for reset.
+  }
+  liveStatus.textContent = 'Form cleared.';
+  document.getElementById('question').focus();
+}
+
+function init() {
+  storageEnabled = storageIsAvailable();
+  if (!storageEnabled) showStorageNote();
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    buildFromValues(readForm(), { announce: true, updateHash: true, save: true });
+  });
+
+  form.addEventListener('input', (event) => {
+    clearErrorFor(event.target);
+    invalidateRenderedPlan();
+  });
+  form.addEventListener('change', (event) => {
+    clearErrorFor(event.target);
+    invalidateRenderedPlan();
+  });
+
+  document.getElementById('reset-button').addEventListener('click', resetAll);
+  document.getElementById('example-button').addEventListener('click', () => {
+    loadExample(exampleIndex);
+  });
+
+  for (const button of document.querySelectorAll('[data-example]')) {
+    button.addEventListener('click', () => {
+      const index = Number(button.dataset.example);
+      if (Number.isInteger(index)) loadExample(index);
+    });
+  }
+
+  document.getElementById('copy-button').addEventListener('click', () => {
+    if (!currentPlan) return;
+    let link = shareUrlInput.value;
+    if (!link) {
+      try {
+        link = buildShareUrl(window.location.href, currentPlan);
+      } catch {
+        setExportStatus('This plan could not be encoded as a share link. Use Copy plain text instead.', 'warn');
+        return;
+      }
+    }
+    copyText(link, 'Share link copied. It contains the plan, not any collected data.');
+  });
+
+  document.getElementById('copy-text-button').addEventListener('click', () => {
+    if (!currentPlan || !currentSize) return;
+    const text = buildProtocolText(currentPlan, currentSize, currentChecks, {
+      generatedAt: formatDate(),
+    });
+    copyText(text, 'Protocol text copied.');
+  });
+
+  document.getElementById('print-button').addEventListener('click', () => {
+    if (!currentPlan) return;
+    document.getElementById('print-date').textContent = `Generated ${formatDate()}`;
+    window.print();
+  });
+
+  window.addEventListener('beforeprint', () => {
+    if (currentPlan) {
+      document.getElementById('print-date').textContent = `Generated ${formatDate()}`;
+    }
+  });
+
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash.startsWith('#p=')) restoreFromHash();
+  });
+
+  restoreOnLoad();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init, { once: true });
+} else {
+  init();
+}

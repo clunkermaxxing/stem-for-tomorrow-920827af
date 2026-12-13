@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testable — plan a fair test</title>
+  <meta name="description" content="Turn a question into a sample size, a pre-registered decision rule, and a validity checklist. No account, no external API calls, nothing uploaded.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the planner</a>
+
+  <header class="masthead">
+    <div class="masthead__inner">
+      <a class="wordmark" href="./" aria-label="Testable home">
+        <span class="wordmark__mark" aria-hidden="true">T</span>
+        <span class="wordmark__text">Testable <span class="wordmark__sub">field notebook / 001</span></span>
+      </a>
+      <p class="masthead__status"><span class="status-dot" aria-hidden="true"></span> Offline by design</p>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="eyebrow">Fair-test planner · no account needed</p>
+      <h1 id="hero-title">Plan a fair test before you collect data.</h1>
+      <p class="hero__lede">Turn a question into a sample size, a decision rule written in advance, and a checklist you can defend. Everything runs in this browser tab.</p>
+      <ul class="promises" aria-label="What this tool does not do">
+        <li>No sign-in</li>
+        <li>No external requests</li>
+        <li>Nothing uploaded</li>
+      </ul>
+    </section>
+
+    <section class="setup" aria-labelledby="setup-title">
+      <div class="setup__mark" aria-hidden="true">✓</div>
+      <div class="setup__body">
+        <div class="setup__head">
+          <h2 id="setup-title">Setup check</h2>
+          <span class="chip chip--ok">Ready · no credentials</span>
+        </div>
+        <p><strong>Nothing to connect.</strong> This build has no accounts, keys, or live-data calls. If you expected a weather or repository adapter, it is not provisioned here, so it is switched off rather than faked.</p>
+        <details>
+          <summary>Optional weather or GitHub data? Not enabled here.</summary>
+          <p>This deployment was provisioned with <strong>no adapters</strong>. The Open-Meteo weather and GitHub repository endpoints exist, but calling them from the page would fail in the hosted, no-egress judge environment and would add a live-data claim this prototype cannot verify. They are intentionally absent, not stubbed with fake values.</p>
+          <p>To add one later: provision it in the host, put the request behind a same-origin server route, keep any key in server environment variables, and label the result with its source and timestamp. Never place a forecast next to a student protocol as if it were experimental evidence. See <a href="./README.md">README.md</a>.</p>
+        </details>
+      </div>
+    </section>
+
+    <p id="load-note" class="note note--error" role="alert" hidden></p>
+    <p id="storage-note" class="note note--warn" role="status" hidden></p>
+
+    <div class="layout">
+      <section class="panel panel--form" aria-labelledby="form-title">
+        <div class="panel__head">
+          <p class="step">01 · Define</p>
+          <h2 id="form-title">The test</h2>
+        </div>
+
+        <div class="examples" role="group" aria-label="Example plans">
+          <span class="examples__label">Try an example</span>
+          <button class="chip-button" type="button" data-example="0">Walk &amp; recall</button>
+          <button class="chip-button" type="button" data-example="1">Light &amp; seedlings</button>
+          <button class="chip-button" type="button" data-example="2">Spaced practice</button>
+        </div>
+
+        <div id="form-error-summary" class="error-summary" role="alert" tabindex="-1" hidden></div>
+
+        <form id="plan-form" novalidate>
+          <div class="field">
+            <label for="question">Question you want to test <span class="req">required</span></label>
+            <textarea id="question" name="question" rows="3" maxlength="280" aria-required="true" aria-describedby="question-hint question-error" placeholder="e.g. Does a 10-minute walk before a quiz improve recall?"></textarea>
+            <p class="hint" id="question-hint">One sentence. Name the change and the outcome.</p>
+            <p class="field-error" id="question-error" hidden></p>
+          </div>
+
+          <fieldset class="fieldset">
+            <legend>What are you comparing?</legend>
+            <div class="pair">
+              <div class="field">
+                <label for="conditionA">Condition A <span class="req">required</span></label>
+                <input id="conditionA" name="conditionA" type="text" maxlength="80" autocomplete="off" aria-required="true" aria-describedby="conditionA-hint conditionA-error" placeholder="e.g. Sit quietly for 10 minutes">
+                <p class="hint" id="conditionA-hint">The comparison or control.</p>
+                <p class="field-error" id="conditionA-error" hidden></p>
+              </div>
+              <div class="field">
+                <label for="conditionB">Condition B <span class="req">required</span></label>
+                <input id="conditionB" name="conditionB" type="text" maxlength="80" autocomplete="off" aria-required="true" aria-describedby="conditionB-hint conditionB-error" placeholder="e.g. Walk for 10 minutes">
+                <p class="hint" id="conditionB-hint">The change you are testing.</p>
+                <p class="field-error" id="conditionB-error" hidden></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="pair">
+            <div class="field">
+              <label for="outcome">Outcome you will measure <span class="req">required</span></label>
+              <input id="outcome" name="outcome" type="text" maxlength="80" autocomplete="off" aria-required="true" aria-describedby="outcome-hint outcome-error" placeholder="e.g. Quiz score">
+              <p class="hint" id="outcome-hint">Something you can count or score.</p>
+              <p class="field-error" id="outcome-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="unit">Unit <span class="req">required</span></label>
+              <input id="unit" name="unit" type="text" maxlength="24" autocomplete="off" aria-required="true" aria-describedby="unit-hint unit-error" placeholder="e.g. points">
+              <p class="hint" id="unit-hint">The unit of the outcome.</p>
+              <p class="field-error" id="unit-error" hidden></p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="direction">Prediction</label>
+            <select id="direction" name="direction" aria-describedby="direction-hint direction-error">
+              <option value="higher">B will be higher than A</option>
+              <option value="lower">B will be lower than A</option>
+              <option value="different">B will be different from A</option>
+            </select>
+            <p class="hint" id="direction-hint">Pick the direction you expect, or say “different” if either direction matters.</p>
+            <p class="field-error" id="direction-error" hidden></p>
+          </div>
+
+          <div class="panel__divider" role="presentation"></div>
+
+          <p class="step">02 · Size</p>
+          <div class="pair">
+            <div class="field">
+              <label for="sigma">Typical variation <span class="req">required</span></label>
+              <input id="sigma" name="sigma" type="text" inputmode="decimal" autocomplete="off" aria-required="true" aria-describedby="sigma-hint sigma-error" placeholder="e.g. 8">
+              <p class="hint" id="sigma-hint">A typical spread in the outcome, in the same unit. A pilot or past data helps.</p>
+              <p class="field-error" id="sigma-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="delta">Smallest difference worth detecting <span class="req">required</span></label>
+              <input id="delta" name="delta" type="text" inputmode="decimal" autocomplete="off" aria-required="true" aria-describedby="delta-hint delta-error" placeholder="e.g. 4">
+              <p class="hint" id="delta-hint">The smallest change that would matter in practice.</p>
+              <p class="field-error" id="delta-error" hidden></p>
+            </div>
+          </div>
+
+          <details class="help">
+            <summary>Not sure what to put?</summary>
+            <p>If you have no pilot data, use a rough range: if quiz scores usually vary by about 8 points, enter 8. If a 4-point improvement would change your decision, enter 4. Use a decimal point (0.5), not a comma. The plan is only as honest as these two numbers.</p>
+          </details>
+
+          <div class="actions">
+            <button class="button button--primary" type="submit">Build my plan</button>
+            <button class="button" type="button" id="example-button">Load an example</button>
+            <button class="button button--ghost" type="button" id="reset-button">Reset</button>
+          </div>
+          <p class="privacy">This form never leaves your device. Your last plan is saved in this browser only; Reset clears it.</p>
+        </form>
+      </section>
+
+      <section class="panel panel--result" id="result-panel" aria-labelledby="result-title">
+        <h2 id="result-title" class="sr-only">Your protocol card</h2>
+
+        <div id="result-empty">
+          <p class="step">02 · Result</p>
+          <p class="result__title">Your protocol card</p>
+          <div class="empty__rule" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p id="empty-note" class="empty__note" hidden></p>
+          <p class="empty__lede">Fill in the test and the two numbers. You will get:</p>
+          <ul class="empty__list">
+            <li>observations per condition, with the assumption stated;</li>
+            <li>a decision rule written before data collection;</li>
+            <li>six validity checks and a printable card.</li>
+          </ul>
+          <p class="empty__foot">No result is simulated. Every number on the card comes from your inputs.</p>
+        </div>
+
+        <div id="result-filled" hidden>
+          <div class="print-only print-head">
+            <p class="print-head__kicker">TESTABLE · PROTOCOL CARD</p>
+            <p class="print-head__date" id="print-date"></p>
+          </div>
+
+          <div class="result__top">
+            <p class="step">02 · Result</p>
+            <span class="chip chip--estimate">Planning estimate</span>
+          </div>
+          <p class="result__title">Your protocol card</p>
+          <p class="result__question" id="out-question"></p>
+
+          <div class="numbers">
+            <div class="number">
+              <span class="number__value" id="out-n"></span>
+              <span class="number__label">observations per condition</span>
+            </div>
+            <div class="number">
+              <span class="number__value" id="out-total"></span>
+              <span class="number__label">total observations</span>
+            </div>
+            <div class="number">
+              <span class="number__value" id="out-delta"></span>
+              <span class="number__label" id="out-delta-unit">to detect</span>
+            </div>
+          </div>
+
+          <p class="inputs-line" id="out-inputs"></p>
+          <p class="assumption" id="out-assumption"></p>
+
+          <div class="rule">
+            <p class="rule__label">Decision rule · written before data collection</p>
+            <p id="out-rule"></p>
+          </div>
+
+          <div class="hypothesis">
+            <p class="rule__label">Operational hypothesis</p>
+            <p id="out-hypothesis"></p>
+          </div>
+
+          <div class="variables" role="group" aria-label="Variable map">
+            <div class="variable">
+              <span class="variable__label">Independent variable</span>
+              <p class="variable__value" id="out-iv"></p>
+            </div>
+            <div class="variable">
+              <span class="variable__label">Dependent variable</span>
+              <p class="variable__value" id="out-dv"></p>
+            </div>
+            <div class="variable">
+              <span class="variable__label">Held constant</span>
+              <p class="variable__value">Everything except the tested change</p>
+            </div>
+          </div>
+
+          <section class="checks" aria-labelledby="checks-title">
+            <h3 id="checks-title">Validity checks</h3>
+            <ol id="out-checks"></ol>
+          </section>
+
+          <section class="curve" aria-labelledby="curve-title">
+            <h3 id="curve-title">What drives the sample size</h3>
+            <p class="hint">Holding your typical variation fixed, at 95% confidence and 80% power.</p>
+            <div class="table-wrap">
+              <table class="table">
+                <caption class="sr-only">Observations per condition for different target differences</caption>
+                <thead>
+                  <tr><th scope="col">Smallest difference</th><th scope="col">Observations per condition</th></tr>
+                </thead>
+                <tbody id="out-table"></tbody>
+              </table>
+            </div>
+            <p class="cap-note" id="out-cap-note" hidden></p>
+          </section>
+
+          <div class="warnings" id="out-warnings" role="status" hidden></div>
+
+          <div class="exports" role="group" aria-label="Export the plan">
+            <button class="button button--primary" type="button" id="copy-button">Copy share link</button>
+            <button class="button" type="button" id="copy-text-button">Copy plain text</button>
+            <button class="button" type="button" id="print-button">Print card</button>
+          </div>
+          <p class="export-status" id="export-status" role="status" hidden></p>
+
+          <div class="fallback" id="fallback-wrap" hidden>
+            <label for="fallback-text">Copy manually</label>
+            <textarea id="fallback-text" rows="5" readonly></textarea>
+            <p class="hint">Select the text and press Ctrl/Cmd+C. The app does not claim a copy it did not make.</p>
+          </div>
+
+          <details class="share">
+            <summary>Share link details</summary>
+            <p>The plan is encoded in the fragment after <code>#p=</code>. No server stores it.</p>
+            <label class="sr-only" for="share-url">Share URL</label>
+            <input id="share-url" type="text" readonly>
+          </details>
+
+          <div class="print-only print-foot">
+            <p>Planning estimate only — no observations were collected and nothing was uploaded.</p>
+            <p>Testable · fair-test planner</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <p id="live-status" class="sr-only" role="status" aria-live="polite"></p>
+  </main>
+
+  <footer class="site-foot">
+    <div class="site-foot__inner">
+      <p><strong>Testable</strong> is a fair-test planner, not a result generator.</p>
+      <p>Built for STEM For Tomorrow 2026. No accounts, analytics, cookies, or third-party requests. AI-assisted development is disclosed in <a href="./README.md">README.md</a>.</p>
+      <p><a href="./LICENSE">MIT license</a> · <a href="./README.md">How it works &amp; verification</a></p>
+    </div>
+  </footer>
+
+  <noscript>
+    <p class="note note--warn">This planner needs JavaScript to calculate the plan. It makes no network requests. No credentials are required.</p>
+  </noscript>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "testable",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A zero-network fair-test planner for student experiments.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check logic.mjs && node --check app.js && node --check logic.test.mjs && node --check server.test.mjs",
+    "test": "node --test"
+  }
+}
