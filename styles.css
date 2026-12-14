@@ -498,6 +498,15 @@ h1 {
   letter-spacing: 0.06em;
 }
 
+.optional {
+  margin-left: 4px;
+  color: var(--ink-faint);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
 input[type="text"],
 textarea,
 select {
@@ -866,6 +875,30 @@ select[aria-invalid="true"] {
   font-size: 14px;
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+
+.threat {
+  margin: 0 0 22px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.threat .rule__label {
+  margin-bottom: 6px;
+  color: var(--ink-faint);
+}
+
+.threat p:last-child {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.threat p.is-empty {
+  color: var(--ink-faint);
+  font-style: italic;
 }
 
 .variables {
@@ -1465,7 +1498,7 @@ select[aria-invalid="true"] {
 
   .assumption {
     margin-bottom: 3mm;
-    font-size: 7.5pt;
+    font-size: 7.3pt;
   }
 
   .rule {
@@ -1479,8 +1512,8 @@ select[aria-invalid="true"] {
   }
 
   .rule p:last-child {
-    font-size: 9.2pt;
-    line-height: 1.45;
+    font-size: 8.8pt;
+    line-height: 1.42;
   }
 
   .hypothesis {
@@ -1489,8 +1522,18 @@ select[aria-invalid="true"] {
   }
 
   .hypothesis p:last-child {
-    font-size: 8.6pt;
-    line-height: 1.4;
+    font-size: 8.3pt;
+    line-height: 1.38;
+  }
+
+  .threat {
+    margin: 0 0 2mm;
+    padding: 1.5mm 0 0;
+  }
+
+  .threat p:last-child {
+    font-size: 7.9pt;
+    line-height: 1.35;
   }
 
   .variables {
@@ -1522,9 +1565,9 @@ select[aria-invalid="true"] {
   }
 
   .checks li {
-    padding: 1.4mm 0 1.4mm 7mm;
-    font-size: 8.2pt;
-    line-height: 1.4;
+    padding: 1.2mm 0 1.2mm 7mm;
+    font-size: 8pt;
+    line-height: 1.38;
   }
 
   .checks li::before {
@@ -1533,7 +1576,7 @@ select[aria-invalid="true"] {
   }
 
   .table {
-    font-size: 7.8pt;
+    font-size: 7.5pt;
   }
 
   .table th,
@@ -1560,6 +1603,7 @@ select[aria-invalid="true"] {
 
   .rule,
   .hypothesis,
+  .threat,
   .numbers,
   .variables,
   .checks li,

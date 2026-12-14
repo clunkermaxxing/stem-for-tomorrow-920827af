@@ -7,12 +7,13 @@ Testable is a zero-API, offline-first fair-test planner for student experiments.
 - observations per condition and the total sample size, using a stated two-sample formula;
 - an operational hypothesis and a decision rule written before data collection;
 - six validity checks;
+- an optional biggest-threat field that travels with the plan;
 - a share link that encodes the plan in the URL fragment;
 - a one-page printable protocol card.
 
 It does **not** collect results, compute p-values, give advice, or call any API. It is a planning instrument, not an analysis tool.
 
-This repository is the five-day prototype described in the event plan. It is deliberately small, dependency-free, and honest about what is and is not verified.
+This repository is the build candidate for STEM For Tomorrow 2026, derived from the five-day prototype. It is deliberately small, dependency-free, and honest about what is and is not verified.
 
 ## Run it
 
@@ -38,6 +39,14 @@ npm run check   # node --check syntax pass over server, logic, app, and tests
 npm test        # equivalent to: node --test
 ```
 
+Run one suite while iterating:
+
+```bash
+node --test logic.test.mjs
+node --test server.test.mjs
+node --test page.test.mjs
+```
+
 The suite has no provider keys, makes no external requests, and does not touch GitHub, Discord, Devpost, or Open-Meteo.
 
 ## What is implemented
@@ -47,8 +56,9 @@ The suite has no provider keys, makes no external requests, and does not touch G
 | Sample size | Two-sample comparison of means, two-sided 95% confidence, 80% power: `n = 2 * (z0.975 + z0.80)^2 * (sigma / delta)^2`, clamped to 3–200 per condition with the raw value preserved. Known checks: 16 per condition when `delta = sigma`, 63 when `delta = 0.5 sigma`, 4 when `delta = 2 sigma`. |
 | Validation | Required text, minimum question length, distinct conditions, positive finite numbers, decimal strings only, upper bounds, no `NaN`/`Infinity`. Errors are inline, linked from an error summary, and announced. |
 | Decision rule | Generated from the validated plan. Claims support only when the observed difference reaches the target and the 95% interval excludes zero; otherwise the result is `inconclusive`, never “no effect”. |
+| Threat field | Optional “biggest threat to validity”, normalized and limited to 200 characters. It appears on the card, in the plain-text export, in print, and in the share link. An empty value is shown as a prompt, not invented for the student. |
 | Warnings | Cap at 200, floor at 3, target difference above 4× variation, target below 0.1× variation. |
-| Share link | Versioned, allowlisted base64url JSON in `#p=`. Malformed, oversized, wrong-version, missing-field, and prototype-shaped payloads are rejected. The app remains usable after a bad link. |
+| Share link | Versioned, allowlisted base64url JSON in `#p=`. Version 2 carries the optional threat; version 1 links still open with an empty threat. Malformed, oversized, wrong-version, missing-field, and prototype-shaped payloads are rejected. The app remains usable after a bad link. |
 | Persistence | URL fragment plus `localStorage` (`testable.plan.v1`). A blocked or full store falls back to memory with a visible warning. Reset clears the saved plan and the hash. |
 | Export | Native print (one A4 protocol card), copy share link, copy plain text. Clipboard denial reveals a selectable textarea and does not claim success. |
 | Offline home screen | “Setup check: Ready · no credentials.” No accounts or keys are required. Optional adapters are explicitly absent, not stubbed. |
@@ -60,7 +70,7 @@ The suite has no provider keys, makes no external requests, and does not touch G
 - Equal-variation normal approximation. The card says so; small samples are flagged.
 - No accounts, class rosters, peer replication, cloud sync, PDF library, or AI tutor.
 - No server-side plan store. Plans live in the browser and the share link.
-- The validity section is a fixed six-item checklist. The plan's optional “one editable threat” field is not in this prototype; it would add another share and print field. The fixed checklist still forces randomization, constraining, blinding, one change, a measurement pilot, and a pre-data change-of-mind note.
+- The validity section is a fixed six-item checklist plus the student-written optional threat. The threat is free text and is not checked for quality; the checklist still forces randomization, constraining, blinding, one change, a measurement pilot, and a pre-data change-of-mind note.
 
 ## Offline and credential behavior
 
@@ -86,7 +96,7 @@ This is a product decision, not a missing-key error. The event's hosted judging 
 
 ### Official API docs checked
 
-The endpoints were checked to decide whether they belonged in this prototype. They are documented here so a future live integration can be built honestly; they are **not** called by this code.
+The endpoints were checked to decide whether they belonged in this build. They are documented here so a future live integration can be built honestly; they are **not** called by this code.
 
 | Service | Official reference | Relevant fields / terms | Status here |
 | --- | --- | --- | --- |
@@ -109,10 +119,11 @@ Host-provided proxy routes from the event catalog (`GET /__observer/api/weather?
 
 - No account, email, name, school, or location is requested.
 - The plan is encoded in the URL fragment and optionally in `localStorage`.
+- Plans saved before the threat field existed still restore; a missing threat becomes an empty string, and the card shows the prompt.
 - The server does not persist plans. `DATA_DIR` is intentionally unused; the process can run from a read-only project tree.
 - Reset removes the local copy and the fragment.
 - The plain-text export and print card are generated locally.
-- The share link contains only the plan fields. Treat it as shareable by design; do not put private information in the question or condition fields.
+- The share link contains only the plan fields. Treat it as shareable by design; do not put private information in the question, condition, or threat fields.
 - No credentials, tokens, or private data are present in this repository.
 
 ## Verification status
@@ -128,6 +139,7 @@ Host-provided proxy routes from the event catalog (`GET /__observer/api/weather?
 - decision-rule, hypothesis, assumption, and checklist text;
 - planning-table values, including the 252 → 200 cap;
 - share-link round-trip with Unicode;
+- optional threat trimming, bounds, v1 compatibility, and protocol output;
 - malformed, oversized, wrong-version, missing-field, and prototype-shaped links;
 - strict decimal parsing and deterministic number formatting.
 
@@ -140,7 +152,17 @@ Host-provided proxy routes from the event catalog (`GET /__observer/api/weather?
 - dotfile, `node_modules`, and traversal rejection;
 - port parsing and fallback.
 
-**Not executed in this build session:** the session had no shell or browser. The suites above were authored but not run here. Run `npm test` before claiming a green build.
+`page.test.mjs` covers the static wiring without a browser:
+
+- every `getElementById` target exists and IDs are unique;
+- every form control has a label and all `aria-describedby` / `aria-labelledby` targets resolve;
+- no remote scripts, styles, fonts, images, inline handlers, or network APIs;
+- the offline setup screen names the empty adapter list;
+- `0.0.0.0`, `PORT`, CSP, and no filesystem writes in `server.mjs`;
+- print, narrow-viewport, focus-visible, and reduced-motion CSS;
+- package scripts and the documented commands.
+
+**Not executed in this build session:** the session had no shell or browser. All three suites above were authored but not run here, and the Chromium checks below were not run. Run `npm test` and the browser checks before claiming a green build.
 
 ### Browser checks still required
 
@@ -152,7 +174,8 @@ Host-provided proxy routes from the event catalog (`GET /__observer/api/weather?
 - Clipboard denied: selectable fallback, no false “copied” message.
 - `localStorage` denied or full: visible memory-only warning.
 - Screen-reader pass over the error summary, result, warnings, and live status.
-- Reopen a share link and confirm the plan restores; damage the fragment and confirm recovery.
+- Reopen a share link and confirm the plan restores, including the optional threat; damage the fragment and confirm recovery.
+- Threat field: empty, filled, and 200-character values; confirm the card, print preview, and plain-text export agree.
 
 ## Math notes
 
@@ -168,7 +191,7 @@ n per condition = 2 * (z_(1-alpha/2) + z_power)^2 * (sigma / delta)^2
 - `delta` is the smallest difference worth detecting, in the same unit.
 - The formula is a planning target, not a guarantee. It assumes independent observations, similar variation in both conditions, and an approximately normal outcome (or enough observations for the normal approximation). The card states this.
 - The planner caps at 200 per condition and floors at 3. The raw formula value is still shown in warnings and the cap note.
-- The prototype deliberately targets the science/mathematics and social-impact framing. It does not claim an AI or live-data feature.
+- The build deliberately targets the science/mathematics and social-impact framing. It does not claim an AI or live-data feature.
 
 ## Design references and decisions
 
@@ -197,7 +220,7 @@ Unresolved design questions:
 
 ## AI / tool disclosure
 
-This prototype was built with AI assistance (DeepSeek V4.1 Flash). The event permits AI-assisted development with disclosure. The build uses no other external code, no copied assets, and no runtime AI. If the project is submitted, disclose this assistance in the submission's Acknowledgments field, along with the design references above and the official API docs consulted.
+This project was built with AI assistance (DeepSeek V4.1 Flash). The event permits AI-assisted development with disclosure. The build uses no other external code, no copied assets, and no runtime AI. If the project is submitted, disclose this assistance in the submission's Acknowledgments field, along with the design references above and the official API docs consulted.
 
 ## License
 

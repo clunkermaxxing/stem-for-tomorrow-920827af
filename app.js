@@ -23,6 +23,7 @@ const FIELD_IDS = [
   'conditionB',
   'outcome',
   'unit',
+  'threat',
   'direction',
   'sigma',
   'delta',
@@ -33,6 +34,7 @@ const FIELD_LABELS = {
   conditionB: 'Condition B',
   outcome: 'Outcome',
   unit: 'Unit',
+  threat: 'Biggest threat',
   direction: 'Prediction',
   sigma: 'Typical variation',
   delta: 'Smallest difference',
@@ -49,6 +51,7 @@ const EXAMPLES = [
       unit: 'points',
       sigma: 8,
       delta: 4,
+      threat: 'Students might guess the walking condition and try harder on the quiz.',
       direction: 'higher',
     },
   },
@@ -62,6 +65,7 @@ const EXAMPLES = [
       unit: 'cm',
       sigma: 1.8,
       delta: 1,
+      threat: 'The blue lamp might also run hotter, so light and temperature change together.',
       direction: 'different',
     },
   },
@@ -75,6 +79,7 @@ const EXAMPLES = [
       unit: 'points',
       sigma: 10,
       delta: 5,
+      threat: 'The weekly tests might differ in difficulty, not just the practice schedule.',
       direction: 'higher',
     },
   },
@@ -172,6 +177,7 @@ function showErrors(errors) {
     }
 
     const item = document.createElement('li');
+    item.dataset.field = key;
     const link = document.createElement('a');
     link.href = `#${key}`;
     link.textContent = `${FIELD_LABELS[key] || key}: ${message}`;
@@ -201,7 +207,13 @@ function clearErrorFor(target) {
     error.hidden = true;
   }
   target.removeAttribute('aria-invalid');
-  errorSummary.hidden = true;
+
+  const item = errorSummary.querySelector(`[data-field="${target.id}"]`);
+  if (item) item.remove();
+  const list = errorSummary.querySelector('ul');
+  if (!list || list.children.length === 0) {
+    errorSummary.hidden = true;
+  }
 }
 
 function invalidateRenderedPlan() {
@@ -232,6 +244,7 @@ function readForm() {
     conditionB: document.getElementById('conditionB').value,
     outcome: document.getElementById('outcome').value,
     unit: document.getElementById('unit').value,
+    threat: document.getElementById('threat').value,
     direction: document.getElementById('direction').value,
     sigma: parseDecimal(document.getElementById('sigma').value),
     delta: parseDecimal(document.getElementById('delta').value),
@@ -239,8 +252,8 @@ function readForm() {
 }
 
 function applyPlanToForm(plan) {
-  for (const key of ['question', 'conditionA', 'conditionB', 'outcome', 'unit']) {
-    document.getElementById(key).value = plan[key];
+  for (const key of ['question', 'conditionA', 'conditionB', 'outcome', 'unit', 'threat']) {
+    document.getElementById(key).value = plan[key] || '';
   }
   document.getElementById('sigma').value = String(plan.sigma);
   document.getElementById('delta').value = String(plan.delta);
@@ -350,6 +363,12 @@ function renderResult(plan, warnings) {
   document.getElementById('out-hypothesis').textContent = buildHypothesis(plan);
   document.getElementById('out-iv').textContent = `${plan.conditionA} vs ${plan.conditionB}`;
   document.getElementById('out-dv').textContent = `${plan.outcome} (${plan.unit})`;
+
+  const threat = document.getElementById('out-threat');
+  threat.textContent = plan.threat
+    ? plan.threat
+    : 'Not recorded. Add the most likely way this test could mislead you in the form.';
+  threat.classList.toggle('is-empty', !plan.threat);
 
   renderChecks(checks);
   renderTable(plan);

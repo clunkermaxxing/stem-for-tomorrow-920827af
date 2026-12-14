@@ -5,7 +5,10 @@
  * logic.test.mjs with known values and property-style checks.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/** Version 1 links predate the optional threat field and still open. */
+const SUPPORTED_LINK_VERSIONS = new Set([1, SCHEMA_VERSION]);
 
 /** Two-sided 95% confidence. */
 export const Z_975 = 1.959963984540054;
@@ -21,6 +24,7 @@ export const LIMITS = Object.freeze({
   conditionB: 80,
   outcome: 80,
   unit: 24,
+  threat: 200,
 });
 
 export const DIRECTIONS = Object.freeze(['higher', 'lower', 'different']);
@@ -107,7 +111,7 @@ export function validatePlan(raw = {}) {
   const errors = {};
   const warnings = [];
 
-  for (const key of ['question', 'conditionA', 'conditionB', 'outcome', 'unit']) {
+  for (const key of ['question', 'conditionA', 'conditionB', 'outcome', 'unit', 'threat']) {
     values[key] = normalizeText(input[key]);
   }
 
@@ -156,6 +160,10 @@ export function validatePlan(raw = {}) {
     errors.unit = 'Give the unit for the outcome.';
   } else if (values.unit.length > LIMITS.unit) {
     errors.unit = `Keep the unit under ${LIMITS.unit} characters.`;
+  }
+
+  if (values.threat.length > LIMITS.threat) {
+    errors.threat = `Keep the threat under ${LIMITS.threat} characters.`;
   }
 
   const sigma = toFiniteNumber(input.sigma);
@@ -367,6 +375,9 @@ export function buildProtocolText(plan, size, checks, options = {}) {
     push(`${index + 1}. ${check.title}. ${check.body}`);
   });
   push();
+  push('BIGGEST THREAT TO VALIDITY');
+  push(plan.threat || 'Not recorded. Name the most likely way this test could mislead you.');
+  push();
   push('HONESTY NOTE');
   push('This is a planning estimate, not a result. No observations were collected, and this tool did not upload or store your data on a server.');
   push();
@@ -413,6 +424,18 @@ function asNumber(value, label) {
   return value;
 }
 
+function asOptionalString(value, maxLength, label) {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') {
+    throw new PlanLinkError(`This plan link has an invalid ${label}.`);
+  }
+  const text = normalizeText(value);
+  if (text.length > maxLength) {
+    throw new PlanLinkError(`This plan link has an invalid ${label}.`);
+  }
+  return text;
+}
+
 export function encodePlan(plan) {
   const result = validatePlan(plan);
   if (!result.ok) {
@@ -428,6 +451,7 @@ export function encodePlan(plan) {
     u: p.unit,
     s: p.sigma,
     d: p.delta,
+    t: p.threat,
     dir: p.direction,
   };
   return toBase64Url(JSON.stringify(payload));
@@ -451,7 +475,8 @@ export function decodePlan(token) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new PlanLinkError('This plan link does not contain a plan.');
   }
-  if (own(payload, 'v') !== SCHEMA_VERSION) {
+  const version = own(payload, 'v');
+  if (!SUPPORTED_LINK_VERSIONS.has(version)) {
     throw new PlanLinkError('This plan link was made with a different version of Testable. Rebuild the plan in the form.');
   }
 
@@ -461,6 +486,10 @@ export function decodePlan(token) {
     conditionB: asString(own(payload, 'b'), LIMITS.conditionB, 'condition B'),
     outcome: asString(own(payload, 'o'), LIMITS.outcome, 'outcome'),
     unit: asString(own(payload, 'u'), LIMITS.unit, 'unit'),
+    threat:
+      version >= 2
+        ? asOptionalString(own(payload, 't'), LIMITS.threat, 'threat')
+        : '',
     sigma: asNumber(own(payload, 's'), 'typical variation'),
     delta: asNumber(own(payload, 'd'), 'smallest difference'),
     direction: asString(own(payload, 'dir'), 16, 'prediction'),

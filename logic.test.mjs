@@ -171,6 +171,21 @@ test('validatePlan rejects an unknown prediction but defaults an omitted one', (
   assert.match(bad.errors.direction, /higher, lower, or different/);
 });
 
+test('the biggest threat is optional, trimmed, bounded, and shared', () => {
+  const blank = validatePlan({ ...HAPPY, threat: undefined });
+  assert.equal(blank.ok, true);
+  assert.equal(blank.plan.threat, '');
+
+  const filled = validatePlan({ ...HAPPY, threat: '  Students may guess the condition.  ' });
+  assert.equal(filled.ok, true);
+  assert.equal(filled.plan.threat, 'Students may guess the condition.');
+  assert.equal(decodePlan(encodePlan(filled.plan)).threat, 'Students may guess the condition.');
+
+  const tooLong = validatePlan({ ...HAPPY, threat: 'x'.repeat(201) });
+  assert.equal(tooLong.ok, false);
+  assert.match(tooLong.errors.threat, /under 200/);
+});
+
 test('decision rule names the sample, unit, direction, and inconclusive outcome', () => {
   const plan = validatePlan(HAPPY).plan;
   const rule = buildDecisionRule(plan, 63);
@@ -257,7 +272,16 @@ test('protocol text is a complete, honest artifact', () => {
   assert.match(text, /63 observations per condition; 126 total observations/);
   assert.match(text, /at least 4 points/);
   assert.match(text, /Randomize the order/);
+  assert.match(text, /BIGGEST THREAT TO VALIDITY\nNot recorded\./);
   assert.match(text, /not a result/);
+
+  const threatened = buildProtocolText(
+    { ...plan, threat: 'Students may guess the condition.' },
+    size,
+    checks,
+    { generatedAt: '13 Dec 2026' },
+  );
+  assert.match(threatened, /BIGGEST THREAT TO VALIDITY\nStudents may guess the condition\./);
 
   const cappedText = buildProtocolText(
     plan,
@@ -278,12 +302,17 @@ test('share links round-trip unicode plans through the URL fragment', () => {
     unit: 'wpm',
     sigma: 12,
     delta: 6,
+    threat: 'Café noise could differ between the two rooms.',
   };
   const plan = validatePlan(input).plan;
   const token = encodePlan(plan);
 
   assert.match(token, /^[A-Za-z0-9_-]+$/);
   assert.deepEqual(decodePlan(token), plan);
+
+  const payload = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+  assert.equal(payload.v, 2);
+  assert.equal(payload.t, 'Café noise could differ between the two rooms.');
 
   const url = buildShareUrl('https://example.test/app?x=1#old', plan);
   assert.ok(url.startsWith('https://example.test/app?x=1#p='));
@@ -298,14 +327,34 @@ test('damaged, oversized, and wrong-version links fail with a recoverable error'
   assert.throws(() => decodePlan('A'.repeat(5000)), PlanLinkError);
   assert.throws(() => planFromHash('#p=bad'), PlanLinkError);
 
-  const wrongVersion = b64url({ v: 2, q: HAPPY.question, a: 'A', b: 'B', o: 'O', u: 'u', s: 1, d: 0.5, dir: 'higher' });
+  const wrongVersion = b64url({ v: 3, q: HAPPY.question, a: 'A', b: 'B', o: 'O', u: 'u', s: 1, d: 0.5, dir: 'higher' });
   assert.throws(() => decodePlan(wrongVersion), /different version/);
+
+  const badThreat = b64url({ v: 2, q: HAPPY.question, a: 'A', b: 'B', o: 'O', u: 'u', s: 1, d: 0.5, t: 42, dir: 'higher' });
+  assert.throws(() => decodePlan(badThreat), /invalid threat/);
 
   const missing = b64url({ v: 1, q: HAPPY.question, b: 'B', o: 'O', u: 'u', s: 1, d: 0.5, dir: 'higher' });
   assert.throws(() => decodePlan(missing), /missing condition A/);
 
   const stringNumber = b64url({ v: 1, q: HAPPY.question, a: 'A', b: 'B', o: 'O', u: 'u', s: '1', d: 0.5, dir: 'higher' });
   assert.throws(() => decodePlan(stringNumber), /invalid typical variation/);
+});
+
+test('version 1 links still open with an empty optional threat', () => {
+  const v1 = b64url({
+    v: 1,
+    q: HAPPY.question,
+    a: HAPPY.conditionA,
+    b: HAPPY.conditionB,
+    o: HAPPY.outcome,
+    u: HAPPY.unit,
+    s: HAPPY.sigma,
+    d: HAPPY.delta,
+    dir: HAPPY.direction,
+  });
+  const decoded = decodePlan(v1);
+  assert.equal(decoded.threat, '');
+  assert.equal(decoded.question, HAPPY.question);
 });
 
 test('decoding ignores extra and prototype-shaped keys', () => {

@@ -44,7 +44,7 @@
         <p><strong>Nothing to connect.</strong> This build has no accounts, keys, or live-data calls. If you expected a weather or repository adapter, it is not provisioned here, so it is switched off rather than faked.</p>
         <details>
           <summary>Optional weather or GitHub data? Not enabled here.</summary>
-          <p>This deployment was provisioned with <strong>no adapters</strong>. The Open-Meteo weather and GitHub repository endpoints exist, but calling them from the page would fail in the hosted, no-egress judge environment and would add a live-data claim this prototype cannot verify. They are intentionally absent, not stubbed with fake values.</p>
+          <p>This deployment was provisioned with <strong>no adapters</strong>. The Open-Meteo weather and GitHub repository endpoints exist, but calling them from the page would fail in the hosted, no-egress judge environment and would add a live-data claim this build cannot verify. They are intentionally absent, not stubbed with fake values.</p>
           <p>To add one later: provision it in the host, put the request behind a same-origin server route, keep any key in server environment variables, and label the result with its source and timestamp. Never place a forecast next to a student protocol as if it were experimental evidence. See <a href="./README.md">README.md</a>.</p>
         </details>
       </div>
@@ -144,6 +144,16 @@
             <p>If you have no pilot data, use a rough range: if quiz scores usually vary by about 8 points, enter 8. If a 4-point improvement would change your decision, enter 4. Use a decimal point (0.5), not a comma. The plan is only as honest as these two numbers.</p>
           </details>
 
+          <div class="panel__divider" role="presentation"></div>
+
+          <p class="step">03 · Guard against bias</p>
+          <div class="field">
+            <label for="threat">Biggest threat to validity <span class="optional">optional</span></label>
+            <textarea id="threat" name="threat" rows="2" maxlength="200" aria-describedby="threat-hint threat-error" placeholder="e.g. Students could guess the condition and try harder."></textarea>
+            <p class="hint" id="threat-hint">Name the most likely way this test could mislead you. It appears on the card and in the share link.</p>
+            <p class="field-error" id="threat-error" hidden></p>
+          </div>
+
           <div class="actions">
             <button class="button button--primary" type="submit">Build my plan</button>
             <button class="button" type="button" id="example-button">Load an example</button>
@@ -157,7 +167,7 @@
         <h2 id="result-title" class="sr-only">Your protocol card</h2>
 
         <div id="result-empty">
-          <p class="step">02 · Result</p>
+          <p class="step">04 · Result</p>
           <p class="result__title">Your protocol card</p>
           <div class="empty__rule" aria-hidden="true"><span></span><span></span><span></span></div>
           <p id="empty-note" class="empty__note" hidden></p>
@@ -165,7 +175,7 @@
           <ul class="empty__list">
             <li>observations per condition, with the assumption stated;</li>
             <li>a decision rule written before data collection;</li>
-            <li>six validity checks and a printable card.</li>
+            <li>six validity checks, a place for the biggest threat, and a printable card.</li>
           </ul>
           <p class="empty__foot">No result is simulated. Every number on the card comes from your inputs.</p>
         </div>
@@ -177,7 +187,7 @@
           </div>
 
           <div class="result__top">
-            <p class="step">02 · Result</p>
+            <p class="step">04 · Result</p>
             <span class="chip chip--estimate">Planning estimate</span>
           </div>
           <p class="result__title">Your protocol card</p>
@@ -230,6 +240,11 @@
             <h3 id="checks-title">Validity checks</h3>
             <ol id="out-checks"></ol>
           </section>
+
+          <div class="threat">
+            <p class="rule__label">Biggest threat to validity</p>
+            <p id="out-threat"></p>
+          </div>
 
           <section class="curve" aria-labelledby="curve-title">
             <h3 id="curve-title">What drives the sample size</h3>
