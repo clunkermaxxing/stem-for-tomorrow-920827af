@@ -98,6 +98,7 @@ const fallbackWrap = document.getElementById('fallback-wrap');
 const fallbackText = document.getElementById('fallback-text');
 const shareUrlInput = document.getElementById('share-url');
 const liveStatus = document.getElementById('live-status');
+const exampleChips = [...document.querySelectorAll('[data-example]')];
 
 let currentPlan = null;
 let currentSize = null;
@@ -126,6 +127,17 @@ function showStorageNote() {
 function setLoadNote(message) {
   loadNote.textContent = message;
   loadNote.hidden = !message;
+}
+
+/**
+ * The example chips are one-shot actions, but the last one used is the source
+ * of the current form. aria-pressed reports that state without pretending the
+ * plan is still valid after an edit; callers clear it on input.
+ */
+function setActiveExample(index) {
+  for (const chip of exampleChips) {
+    chip.setAttribute('aria-pressed', String(Number(chip.dataset.example) === index));
+  }
 }
 
 function setExportStatus(message, tone = '') {
@@ -309,8 +321,8 @@ function renderTable(plan) {
     if (Math.abs(plan.delta / plan.sigma - row.ratio) < 1e-9) {
       tr.classList.add('is-current');
       const marker = document.createElement('span');
-      marker.className = 'sr-only';
-      marker.textContent = ' — your plan';
+      marker.className = 'table__mark';
+      marker.textContent = 'Your plan';
       th.appendChild(marker);
     }
 
@@ -411,9 +423,13 @@ function announceResult(plan, warnings) {
 }
 
 function maybeScrollToResult() {
-  if (typeof window.matchMedia !== 'function') return;
-  if (!window.matchMedia('(max-width: 900px)').matches) return;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!resultPanel) return;
+  const rect = resultPanel.getBoundingClientRect();
+  const enoughVisible = rect.top >= 0 && rect.top < window.innerHeight * 0.7;
+  if (enoughVisible) return;
+  const reduce =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   resultPanel.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
 }
 
@@ -494,6 +510,7 @@ function buildFromValues(values, options = {}) {
 function loadExample(index) {
   const example = EXAMPLES[index % EXAMPLES.length];
   exampleIndex = (index + 1) % EXAMPLES.length;
+  setActiveExample(index % EXAMPLES.length);
   applyPlanToForm(example.values);
   clearFieldErrors();
   setLoadNote('');
@@ -593,6 +610,7 @@ function restoreOnLoad() {
 function resetAll() {
   form.reset();
   document.getElementById('direction').value = 'higher';
+  setActiveExample(null);
   clearFieldErrors();
   setLoadNote('');
   setExportStatus('');
@@ -627,10 +645,12 @@ function init() {
 
   form.addEventListener('input', (event) => {
     clearErrorFor(event.target);
+    setActiveExample(null);
     invalidateRenderedPlan();
   });
   form.addEventListener('change', (event) => {
     clearErrorFor(event.target);
+    setActiveExample(null);
     invalidateRenderedPlan();
   });
 

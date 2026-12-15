@@ -139,6 +139,29 @@ test('responsive, print, focus, and reduced-motion states are present', () => {
   assert.match(css, /\.threat/);
 });
 
+test('polish states: disclosure markers, example selection, and mobile status', () => {
+  assert.match(html, /class="status-label status-label--long"/);
+  assert.match(html, /class="status-label status-label--short"/);
+  assert.match(html, /data-example="0" aria-pressed="false"/);
+  assert.match(html, /class="empty__preview"/);
+  assert.match(html, /Result preview/);
+  assert.doesNotMatch(html, /empty__rule/);
+
+  assert.match(app, /function setActiveExample/);
+  assert.match(app, /setActiveExample\(null\)/);
+  assert.match(app, /setAttribute\('aria-pressed'/);
+  assert.match(app, /table__mark/);
+  assert.match(app, /getBoundingClientRect/);
+
+  assert.match(css, /details > summary::before/);
+  assert.match(css, /details\[open\] > summary::before/);
+  assert.match(css, /\.chip-button\[aria-pressed="true"\]/);
+  assert.match(css, /\.status-label--short/);
+  assert.match(css, /\.empty__preview/);
+  assert.match(css, /\.table__mark/);
+  assert.match(css, /border-top: 3px solid var\(--ink\)/);
+});
+
 test('the server contract is all-interfaces, read-only, and CSP-locked', () => {
   assert.match(server, /process\.env\.PORT/);
   assert.match(server, /process\.env\.HOST\s*\|\|\s*'0\.0\.0\.0'/);

@@ -61,6 +61,7 @@ The suite has no provider keys, makes no external requests, and does not touch G
 | Share link | Versioned, allowlisted base64url JSON in `#p=`. Version 2 carries the optional threat; version 1 links still open with an empty threat. Malformed, oversized, wrong-version, missing-field, and prototype-shaped payloads are rejected. The app remains usable after a bad link. |
 | Persistence | URL fragment plus `localStorage` (`testable.plan.v1`). A blocked or full store falls back to memory with a visible warning. Reset clears the saved plan and the hash. |
 | Export | Native print (one A4 protocol card), copy share link, copy plain text. Clipboard denial reveals a selectable textarea and does not claim success. |
+| Result preview & states | The empty card previews the three outputs instead of drawing loading-style skeleton rules. Example chips expose an `aria-pressed` selected state that clears on edit or reset. Disclosures use a CSS chevron so the expand/collapse affordance is visible. The mobile header keeps an “Offline” label below 420px. |
 | Offline home screen | “Setup check: Ready · no credentials.” No accounts or keys are required. Optional adapters are explicitly absent, not stubbed. |
 | Server | Read-only static server, `GET`/`HEAD` only, `0.0.0.0`, path traversal and dotfile rejection, `nosniff`, no-referrer, permissions policy, and `default-src 'none'` / `connect-src 'none'` CSP. |
 
@@ -160,9 +161,10 @@ Host-provided proxy routes from the event catalog (`GET /__observer/api/weather?
 - the offline setup screen names the empty adapter list;
 - `0.0.0.0`, `PORT`, CSP, and no filesystem writes in `server.mjs`;
 - print, narrow-viewport, focus-visible, and reduced-motion CSS;
+- disclosure chevron, `aria-pressed` example state, empty preview, short mobile status label, result-panel top rule, and the visible table marker;
 - package scripts and the documented commands.
 
-**Not executed in this build session:** the session had no shell or browser. All three suites above were authored but not run here, and the Chromium checks below were not run. Run `npm test` and the browser checks before claiming a green build.
+**Not executed in this build session:** the session had no shell or browser. All three suites above were authored but not run here, and the Chromium checks below were not run. The supplied desktop and mobile renders are of the **pre-polish** state; they were inspected for defects, but the changed spacing, chevron, pressed chip, empty preview, and mobile header have not been rendered. Run `npm test` and the browser checks before claiming a green build.
 
 ### Browser checks still required
 
@@ -170,12 +172,13 @@ Host-provided proxy routes from the event catalog (`GET /__observer/api/weather?
 - Keyboard-only: skip link, tab order, visible focus, error focus, copy and print buttons.
 - 200% zoom and 320px width.
 - `prefers-reduced-motion: reduce`.
-- Print preview: one A4 page, no navigation, form, or export chrome.
+- Print preview: one A4 page, no navigation, form, or export chrome; confirm the “Your plan” marker is absent.
 - Clipboard denied: selectable fallback, no false “copied” message.
 - `localStorage` denied or full: visible memory-only warning.
 - Screen-reader pass over the error summary, result, warnings, and live status.
 - Reopen a share link and confirm the plan restores, including the optional threat; damage the fragment and confirm recovery.
 - Threat field: empty, filled, and 200-character values; confirm the card, print preview, and plain-text export agree.
+- New polish states: each `summary` shows a chevron and rotates it when open; the loaded example chip shows a selected state and clears after an edit; the empty card shows the three preview rows; the offline label remains visible and readable at 360px and 320px; a built plan scrolls into view from the bottom of the form on desktop as well as mobile.
 
 ## Math notes
 
@@ -195,28 +198,56 @@ n per condition = 2 * (z_(1-alpha/2) + z_power)^2 * (sigma / delta)^2
 
 ## Design references and decisions
 
-The supplied design library was not available in this workspace, so these are **catalog-entry references, not rendered inspections**. No reference assets were copied. The implementation is original.
+The supplied design library was not readable in this workspace, so these are **catalog-entry references, not rendered inspections**. No reference assets were copied. The implementation is original.
 
 | Source | Observed / supplied cue | Decision in this build | Inspection status |
 | --- | --- | --- | --- |
-| <https://developer.dynatrace.com/design/data-visualizations/> | Data visualization guidance organized by task and chart category. | Used a directly labeled, four-row table instead of a chart. Four ratios do not justify chart precision, and a table is easier to read at 360px. | Catalog entry only. |
-| <https://beautifului.dev> | Structured approval cards, task rows, explicit assumptions. | Protocol card with sections, status chips, a decision block, and a stated-assumptions line. No AI features claimed. | Catalog entry only. |
-| <https://good-css.com> | Labeled CSS specimens; modern layout techniques. | `clamp()` for the display type scale; grid for the two-column layout and form pairs; no framework. | Catalog entry only. |
-| <https://tabler.io/icons> | Consistent stroke icons with size/color controls. | No icon dependency. The only mark is a CSS check in the setup strip; icons would add bytes without adding meaning. | Catalog entry only. |
-| <https://fonts.google.com/specimen/Valley+Sans> | Type-scale and contrast reference. | No webfont request. System serif for headings, system sans for body, tabular monospace for numbers; documented substitution. | Catalog entry only. |
-| <https://ui.shadcn.com> | Form-field anatomy: label, hint, error adjacency, disabled semantics. | Native HTML fields with explicit labels, hints, `aria-describedby`, `aria-invalid`, and an error summary. No React or Tailwind. | Catalog entry only. |
+| <https://developer.dynatrace.com/design/data-visualizations/> | Data visualization guidance organized by task and chart category. | Kept the directly labeled four-row table instead of a chart. Added a visible “Your plan” marker on the current row so the highlight does not rely on color alone. Four ratios do not justify chart precision, and a table is easier to read at 360px. | Catalog entry only. |
+| <https://beautifului.dev> | Structured approval cards, task rows, explicit assumptions. | Protocol card with sections, status chips, a decision block, and a stated-assumptions line. Replaced the empty card’s three skeleton-like rules with a labeled preview of the three outputs, and gave the result panel a 3px ink top rule so it reads as the artifact, not a second form. No AI features claimed. | Catalog entry only. |
+| <https://good-css.com> | Labeled CSS specimens; modern layout techniques. | `clamp()` display scale and a calmer vertical rhythm; grid for the two-column layout and form pairs; CSS-drawn chevron for `details`; no framework. | Catalog entry only. |
+| <https://tabler.io/icons> | Consistent stroke icons with size/color controls. | No icon dependency. The setup check and disclosure chevron are CSS shapes; icons would add bytes without adding meaning. | Catalog entry only. |
+| <https://fonts.google.com/specimen/Valley+Sans> | Type-scale and contrast reference. | No webfont request. System serif for headings, system sans for body, tabular monospace for numbers; label floor raised to 10–11px and placeholder color darkened to clear 4.5:1 on paper. | Catalog entry only, not opened. |
+| <https://ui.shadcn.com> | Form-field anatomy: label, hint, error adjacency, disabled/selected semantics. | Native HTML fields with explicit labels, hints, `aria-describedby`, `aria-invalid`, and an error summary. Example chips now expose an `aria-pressed` state; disclosure stays native `details`/`summary` for keyboard semantics. No React or Tailwind. | Catalog entry only. |
 | <https://21st.dev> | Searchable component registry / copy-paste framing. | Rejected as a dependency source; the runtime is dependency-free and the app is one screen. | Catalog entry only. |
-| <https://reactbits.dev> | Animated components in a dark gallery. | Rejected: animation is limited to 140ms state transitions and is disabled under reduced motion. | Catalog entry only. |
+| <https://reactbits.dev> | Animated components in a dark gallery. | Rejected: motion is limited to 140ms state transitions and is disabled under reduced motion. | Catalog entry only. |
+
+### Polish pass: observed in supplied renders, then changed
+
+Two Chromium renders supplied with the build (desktop about 1366×850 and mobile about 390×840) were inspected. They are **pre-change renders**. Direct observations:
+
+- No disclosure marker appeared on “Optional weather or GitHub data?” or the other `summary` rows. The CSS set `display: flex` on `summary`, which suppresses the native marker in Chromium.
+- The three-line H1 at the 5rem ceiling plus the setup strip filled the first desktop viewport; the planner began below the fold at 850px.
+- The result panel was numbered `04 · Result` beside `01 · Define`, before steps 02–03 were complete.
+- The empty result card used three short rules that read as a loading skeleton.
+- The mobile offline pill sat at the right edge, and the stylesheet hid it entirely at 360px.
+- The setup tick circle became an orphan above the heading in the one-column mobile layout.
+
+Exact changes made in this pass:
+
+1. **Hero hierarchy.** H1 maximum reduced from 5rem to 4.25rem, line-height 0.98 → 1.0, and the display scale is now one clamp, `clamp(2.4rem, calc(4.6vw + 0.6rem), 4.25rem)`, so width 640→641 no longer jumps between a mobile override and the desktop rule. Max measure 15ch → 17ch, hero padding 64/40 → 48/32 and 32/24 on mobile, eyebrow margin 18 → 14. The promise stays dominant but the panel head enters the first desktop viewport. (good-css `clamp()`; Valley Sans type-scale reference.)
+2. **Disclosure affordance.** Added `details > summary::before` chevron with a 140ms rotate on `details[open]`, `list-style: none`, and the WebKit marker removed. This restores a visible state cue without adding an icon library. (good-css technique; Tabler rejected as a dependency.)
+3. **Result hierarchy.** The empty card now says `Result preview`, not `04 · Result`; the filled card keeps step 04. Replaced the three skeleton rules with a three-row definition preview (observations, decision rule, validity checks) and added a 3px ink top rule to the result panel. (Beautiful UI structured-artifact anatomy.)
+4. **Selection state.** Example chips start `aria-pressed="false"`, the loaded chip becomes `true` with a solid border and check, and the state clears on any edit or reset. This is the missing “which example is in the form?” state. (shadcn/ui control-state anatomy.)
+5. **Table labeling.** The current planning-table row now carries a visible `Your plan` marker instead of an `sr-only` suffix; the marker is hidden in print. The row still uses the orange tint as a secondary cue. (Dynatrace: label the data directly.)
+6. **Signal discipline.** Validity-check counters changed from orange to neutral ink, so orange is reserved for the primary action, the decision rule, and required markers rather than reading as an error state on every checklist row.
+7. **Type floor and contrast.** Labels 9–10.5px → 10–11px, hints 12.5 → 13px, chips 9.5 → 10px, number labels 9 → 10px, table headers 9 → 10px. Placeholder color `#6f766f` → `#636b63`; the old value is about 4.36:1 on `#faf7f0`, below AA for normal text.
+8. **Narrow screens.** The masthead keeps an “Offline” label at ≤420px instead of hiding the status at 360px; the dot is now a hollow ring, not a glowing online-style indicator. The setup mark sits beside the heading at ≤640px instead of above it. Share and fallback text fields become 16px on mobile to avoid focus zoom. Table cell padding tightens at ≤640px.
+9. **Result reachability.** After a build, the result card scrolls into view whenever its top is outside the top 70% of the viewport, on desktop as well as mobile; reduced motion switches the scroll to `auto`. Previously this only ran under 900px.
+10. **Print.** The new table marker is hidden in print; the empty preview is removed with the empty card. Label-size changes are screen-only.
+
+Post-change visual verification was **not** run in this session: there was no shell or browser, so I cannot claim the new chevron, preview, mobile header, or spacing renders correctly. The screenshots above are of the previous state. Run the browser checks below before calling the polish verified.
 
 Visual direction: field notebook, not SaaS dashboard. Warm paper, near-black ink, one safety-orange signal for the primary action and decision rule, a serif display face, monospace labels and numerals, ruled/dashed dividers, and generous whitespace. No glassmorphism, gradient hero, animated counters, or remote assets.
 
-Accessibility decisions: skip link, landmark structure, one `h1`, labeled fields, `aria-required`, `aria-describedby`, inline errors plus an error summary, `aria-live` status for build results, 44px minimum controls, visible `:focus-visible` outlines, reduced-motion handling, and print styles.
+Accessibility decisions: skip link, landmark structure, one `h1`, labeled fields, `aria-required`, `aria-describedby`, inline errors plus an error summary, `aria-live` status for build results, 44px minimum controls, visible `:focus-visible` outlines, native disclosure semantics with a visible chevron, `aria-pressed` example state, reduced-motion handling, and print styles.
 
 Unresolved design questions:
 
-- Does the single safety-orange signal read as an error state in the validity checklist? The counters use orange, not red; test with students before changing it.
+- Does the single safety-orange signal still read as an error state in the validity checklist? The counters are now neutral, which reduces the risk; the focus ring and required markers remain orange. Test with students before changing.
 - Is the reading level right for ages 13–18, or should the copy assume university students? The current copy avoids jargon but keeps statistical terms.
 - Does the four-row planning table communicate more honestly than a chart, or does it feel too plain for a 20% presentation score? The table is the deliberate choice until a user test says otherwise.
+- Does the result card’s 3px top rule read as an artifact tab or as unnecessary emphasis? This needs a render.
+- Is “Result preview” clearer than “04 · Result” in the empty column, or does it weaken the step sequence? This needs a user test.
 
 ## AI / tool disclosure
 

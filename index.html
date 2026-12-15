@@ -18,7 +18,7 @@
         <span class="wordmark__mark" aria-hidden="true">T</span>
         <span class="wordmark__text">Testable <span class="wordmark__sub">field notebook / 001</span></span>
       </a>
-      <p class="masthead__status"><span class="status-dot" aria-hidden="true"></span> Offline by design</p>
+      <p class="masthead__status"><span class="status-dot" aria-hidden="true"></span><span class="status-label status-label--long">Offline by design</span><span class="status-label status-label--short">Offline</span></p>
     </div>
   </header>
 
@@ -62,9 +62,9 @@
 
         <div class="examples" role="group" aria-label="Example plans">
           <span class="examples__label">Try an example</span>
-          <button class="chip-button" type="button" data-example="0">Walk &amp; recall</button>
-          <button class="chip-button" type="button" data-example="1">Light &amp; seedlings</button>
-          <button class="chip-button" type="button" data-example="2">Spaced practice</button>
+          <button class="chip-button" type="button" data-example="0" aria-pressed="false">Walk &amp; recall</button>
+          <button class="chip-button" type="button" data-example="1" aria-pressed="false">Light &amp; seedlings</button>
+          <button class="chip-button" type="button" data-example="2" aria-pressed="false">Spaced practice</button>
         </div>
 
         <div id="form-error-summary" class="error-summary" role="alert" tabindex="-1" hidden></div>
@@ -167,16 +167,24 @@
         <h2 id="result-title" class="sr-only">Your protocol card</h2>
 
         <div id="result-empty">
-          <p class="step">04 · Result</p>
+          <p class="step">Result preview</p>
           <p class="result__title">Your protocol card</p>
-          <div class="empty__rule" aria-hidden="true"><span></span><span></span><span></span></div>
           <p id="empty-note" class="empty__note" hidden></p>
-          <p class="empty__lede">Fill in the test and the two numbers. You will get:</p>
-          <ul class="empty__list">
-            <li>observations per condition, with the assumption stated;</li>
-            <li>a decision rule written before data collection;</li>
-            <li>six validity checks, a place for the biggest threat, and a printable card.</li>
-          </ul>
+          <p class="empty__lede">Nothing is calculated yet. Fill in the test and the two numbers; the card will show:</p>
+          <dl class="empty__preview">
+            <div>
+              <dt>Observations per condition</dt>
+              <dd>—</dd>
+            </div>
+            <div>
+              <dt>Decision rule</dt>
+              <dd>Written before data collection</dd>
+            </div>
+            <div>
+              <dt>Validity checks</dt>
+              <dd>Six prompts + your threat</dd>
+            </div>
+          </dl>
           <p class="empty__foot">No result is simulated. Every number on the card comes from your inputs.</p>
         </div>
 
