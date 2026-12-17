@@ -45,7 +45,7 @@
         <details>
           <summary>Optional weather or GitHub data? Not enabled here.</summary>
           <p>This deployment was provisioned with <strong>no adapters</strong>. The Open-Meteo weather and GitHub repository endpoints exist, but calling them from the page would fail in the hosted, no-egress judge environment and would add a live-data claim this build cannot verify. They are intentionally absent, not stubbed with fake values.</p>
-          <p>To add one later: provision it in the host, put the request behind a same-origin server route, keep any key in server environment variables, and label the result with its source and timestamp. Never place a forecast next to a student protocol as if it were experimental evidence. See <a href="./README.md">README.md</a>.</p>
+          <p>To add one later: provision it in the host, then either change this server's <code>connect-src</code> from <code>'none'</code> to <code>'self'</code> for that one route or render the data into the page on the server. The current <code>connect-src 'none'</code> blocks every browser <code>fetch</code>, including a same-origin route. Keep any key in server environment variables, and label the result with its source and timestamp. Never place a forecast next to a student protocol as if it were experimental evidence. See <a href="./about.html">the verification page</a>.</p>
         </details>
       </div>
     </section>
@@ -62,9 +62,9 @@
 
         <div class="examples" role="group" aria-label="Example plans">
           <span class="examples__label">Try an example</span>
-          <button class="chip-button" type="button" data-example="0" aria-pressed="false">Walk &amp; recall</button>
-          <button class="chip-button" type="button" data-example="1" aria-pressed="false">Light &amp; seedlings</button>
-          <button class="chip-button" type="button" data-example="2" aria-pressed="false">Spaced practice</button>
+          <button class="chip-button" type="button" data-example="0" aria-pressed="false" title="Independent groups: different students in each condition">Walk &amp; recall · groups</button>
+          <button class="chip-button" type="button" data-example="1" aria-pressed="false" title="Independent groups: different seedlings in each condition">Light &amp; seedlings · groups</button>
+          <button class="chip-button" type="button" data-example="2" aria-pressed="false" title="Paired design: each student tries both schedules in random order">Spaced practice · paired</button>
         </div>
 
         <div id="form-error-summary" class="error-summary" role="alert" tabindex="-1" hidden></div>
@@ -121,14 +121,24 @@
             <p class="field-error" id="direction-error" hidden></p>
           </div>
 
+          <div class="field">
+            <label for="design">How are the conditions assigned? <span class="req">required</span></label>
+            <select id="design" name="design" aria-required="true" aria-describedby="design-hint design-error">
+              <option value="independent">Different people or units in each condition (independent groups)</option>
+              <option value="paired">Same people or units in both conditions (paired)</option>
+            </select>
+            <p class="hint" id="design-hint">Independent groups need random assignment. Paired designs measure the same unit twice and need a randomized order.</p>
+            <p class="field-error" id="design-error" hidden></p>
+          </div>
+
           <div class="panel__divider" role="presentation"></div>
 
           <p class="step">02 · Size</p>
           <div class="pair">
             <div class="field">
-              <label for="sigma">Typical variation <span class="req">required</span></label>
+              <label for="sigma">Standard deviation (SD) <span class="req">required</span></label>
               <input id="sigma" name="sigma" type="text" inputmode="decimal" autocomplete="off" aria-required="true" aria-describedby="sigma-hint sigma-error" placeholder="e.g. 8">
-              <p class="hint" id="sigma-hint">A typical spread in the outcome, in the same unit. A pilot or past data helps.</p>
+              <p class="hint" id="sigma-hint">The SD of the outcome across people or units. About 4 SDs cover most values; if you only know the range, divide it by 4.</p>
               <p class="field-error" id="sigma-error" hidden></p>
             </div>
             <div class="field">
@@ -141,7 +151,7 @@
 
           <details class="help">
             <summary>Not sure what to put?</summary>
-            <p>If you have no pilot data, use a rough range: if quiz scores usually vary by about 8 points, enter 8. If a 4-point improvement would change your decision, enter 4. Use a decimal point (0.5), not a comma. The plan is only as honest as these two numbers.</p>
+            <p>The SD is a standard measure of spread, not the full range. About 4 SDs cover most values, so if quiz scores range from about 40 to 72 points (a range of 32), a rough SD is 32 ÷ 4 = 8. If a 4-point improvement would change your decision, enter 4. For a paired design, enter the SD of each participant’s within-pair difference (B minus A), not the SD of the raw outcome. Use a decimal point (0.5), not a comma. Both numbers must use the outcome’s unit.</p>
           </details>
 
           <div class="panel__divider" role="presentation"></div>
@@ -224,6 +234,11 @@
             <p id="out-rule"></p>
           </div>
 
+          <div class="method">
+            <p class="rule__label">How to check the rule</p>
+            <p id="out-method"></p>
+          </div>
+
           <div class="hypothesis">
             <p class="rule__label">Operational hypothesis</p>
             <p id="out-hypothesis"></p>
@@ -256,7 +271,7 @@
 
           <section class="curve" aria-labelledby="curve-title">
             <h3 id="curve-title">What drives the sample size</h3>
-            <p class="hint">Holding your typical variation fixed, at 95% confidence and 80% power.</p>
+            <p class="hint">Holding your SD fixed, at 95% confidence and the 80% power target. A capped row does not meet that target. Your exact ratio is inserted as its own row.</p>
             <div class="table-wrap">
               <table class="table">
                 <caption class="sr-only">Observations per condition for different target differences</caption>
@@ -281,7 +296,7 @@
           <div class="fallback" id="fallback-wrap" hidden>
             <label for="fallback-text">Copy manually</label>
             <textarea id="fallback-text" rows="5" readonly></textarea>
-            <p class="hint">Select the text and press Ctrl/Cmd+C. The app does not claim a copy it did not make.</p>
+            <p class="hint">Select the text, then press Ctrl/Cmd+C or on a phone long-press and choose Copy. The app does not claim a copy it did not make.</p>
           </div>
 
           <details class="share">
@@ -305,8 +320,8 @@
   <footer class="site-foot">
     <div class="site-foot__inner">
       <p><strong>Testable</strong> is a fair-test planner, not a result generator.</p>
-      <p>Built for STEM For Tomorrow 2026. No accounts, analytics, cookies, or third-party requests. AI-assisted development is disclosed in <a href="./README.md">README.md</a>.</p>
-      <p><a href="./LICENSE">MIT license</a> · <a href="./README.md">How it works &amp; verification</a></p>
+      <p>Built for STEM For Tomorrow 2026. No accounts, analytics, cookies, or third-party requests. AI-assisted development is disclosed on <a href="./about.html">the verification page</a>.</p>
+      <p><a href="./LICENSE">MIT license</a> · <a href="./about.html">How it works &amp; verification</a> · <a href="./README.md">README (plain text)</a></p>
     </div>
   </footer>
 

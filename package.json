@@ -1,6 +1,6 @@
 {
   "name": "testable",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "A zero-network fair-test planner for student experiments.",
   "type": "module",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "check": "node --check server.mjs && node --check logic.mjs && node --check app.js && node --check logic.test.mjs && node --check server.test.mjs && node --check page.test.mjs",
+    "check": "node --check server.mjs && node --check logic.mjs && node --check form-state.mjs && node --check app.js && node --check logic.test.mjs && node --check server.test.mjs && node --check page.test.mjs && node --check form-state.test.mjs",
     "test": "node --test"
   }
 }

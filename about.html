@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Testable works and what is verified</title>
+  <meta name="description" content="How the Testable fair-test planner calculates a sample size, checks the decision rule, handles designs, and what has and has not been verified.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the verification notes</a>
+
+  <header class="masthead">
+    <div class="masthead__inner">
+      <a class="wordmark" href="./" aria-label="Testable home">
+        <span class="wordmark__mark" aria-hidden="true">T</span>
+        <span class="wordmark__text">Testable <span class="wordmark__sub">field notebook / 001</span></span>
+      </a>
+      <p class="masthead__status"><span class="status-dot" aria-hidden="true"></span><span class="status-label status-label--long">Offline by design</span><span class="status-label status-label--short">Offline</span></p>
+    </div>
+  </header>
+
+  <main id="main" class="doc" tabindex="-1">
+    <p class="doc__back"><a href="./">← Back to the planner</a></p>
+    <h1>How Testable works, and what is verified.</h1>
+    <p>Testable is a planning instrument. It turns a question, two conditions, an outcome, a standard deviation, and the smallest difference worth detecting into a sample-size target, a decision rule written before data collection, and a validity checklist. It does not collect results, compute p-values, give advice, or call an external API.</p>
+
+    <h2>Two designs, two formulas</h2>
+    <p>The planner now asks explicitly how conditions are assigned. The formula and the checklist change with that answer.</p>
+    <ul>
+      <li><strong>Independent groups</strong> put different people or units in each condition. The per-condition target is <code>n = 2 × (1.96 + 0.8416)² × (SD ÷ difference)²</code>. The checklist asks for random assignment.</li>
+      <li><strong>Paired / repeated measures</strong> measures the same person or unit in both conditions. The number of pairs is <code>n = (1.96 + 0.8416)² × (SD of differences ÷ difference)²</code>. The checklist asks for randomized order and counterbalancing.</li>
+    </ul>
+    <p>Known checks: with independent groups, a difference equal to the SD plans 16 per condition, half the SD plans 63, and twice the SD plans 4. With a paired design, the same ratios plan 8 pairs, 32 pairs, and a floored minimum of 3. The planner caps at 200 per condition and floors at 3, preserving the raw formula value.</p>
+    <p class="doc__note"><strong>Power is conditional.</strong> A normal plan states 95% confidence and 80% power. When the formula asks for more than 200 per condition, the capped card says it is underpowered for the target instead of repeating “80% power.” When the formula asks for fewer than 3, the 3-minimum meets or exceeds the target.</p>
+
+    <h2>How to check the decision rule</h2>
+    <p>The card gives the arithmetic, not just the instruction. For independent groups, compute the difference between the condition means (B minus A), then <code>SE = sqrt(sA²/nA + sB²/nB)</code>. For a paired design, compute each participant’s B-minus-A difference, then <code>SE = s_diff / sqrt(n pairs)</code>. The 95% interval is <code>difference ± 1.96 × SE</code>. Claim support only when the interval excludes zero and the difference reaches the target; otherwise report the result as inconclusive, not as evidence of no effect.</p>
+    <p>The card also shows a worked illustration at the planned n. If the observed difference were exactly the target and the SD stayed at the entered estimate, the interval would be the range shown. That is an illustration of the arithmetic, not a result.</p>
+
+    <h2>What is deliberately absent</h2>
+    <ul>
+      <li>No accounts, email, name, school, or location.</li>
+      <li>No observations are uploaded, stored on a server, or analysed.</li>
+      <li>No weather, GitHub, analytics, advertising, or AI runtime calls.</li>
+      <li>No p-value, fake chart, or simulated finding. The only table is calculated from the student’s inputs and labelled as a planning estimate.</li>
+    </ul>
+    <p>The share link encodes the plan in the URL fragment. The last plan is also saved in the browser’s local storage. Reset clears both. If storage is blocked or full, the app says so and keeps the plan in the tab only.</p>
+
+    <h2>Offline and credentials</h2>
+    <p>This build requires no credentials and makes no external requests. The server sends <code>default-src 'none'</code> and <code>connect-src 'none'</code>, serves files read-only, and binds <code>0.0.0.0</code> on <code>PORT</code> (default 4173). It writes nothing to the project tree.</p>
+    <p>If a weather or GitHub adapter is added later, the browser cannot call a same-origin route while <code>connect-src</code> is <code>'none'</code>. The server's policy must change to <code>connect-src 'self'</code> for that route, or the data must be rendered into the page on the server. Keys stay in server environment variables. Any live value must show its source and timestamp, and it must stay outside the protocol card: a forecast is not an experimental observation.</p>
+
+    <h2>Verification status</h2>
+    <p>The repository includes dependency-free <code>node:test</code> suites for the sample-size math (both designs), validation, share-link round-trips, the conditional power wording, the interval method, the calculated “Your plan” table row, the form-edit validation rule, and the server/CSP contract. A static page-contract suite checks element IDs, labels, ARIA references, remote-asset absence, and responsive/print/reduced-motion CSS.</p>
+    <p class="doc__note">These suites were authored in a session without a shell or browser, so they have not been executed here. The Chromium desktop/mobile journey, keyboard-only flow, 200% zoom, reduced-motion, one-page A4 print, clipboard-denied fallback, blocked-storage warning, and share-link restore/damage checks remain manual. Do not treat this build as browser-verified until those checks are run.</p>
+
+    <h2>AI and source disclosure</h2>
+    <p>This project was built with AI assistance (DeepSeek V4.1 Flash). The event permits AI-assisted development with disclosure. The runtime uses no external code, copied assets, or AI. The design references and the official API documentation consulted for a possible future adapter are listed in the repository README. The code is MIT licensed.</p>
+
+    <p class="doc__back"><a href="./">← Back to the planner</a></p>
+  </main>
+
+  <footer class="site-foot">
+    <div class="site-foot__inner">
+      <p><strong>Testable</strong> is a fair-test planner, not a result generator.</p>
+      <p>Built for STEM For Tomorrow 2026. No accounts, analytics, cookies, or third-party requests.</p>
+      <p><a href="./LICENSE">MIT license</a> · <a href="./README.md">README (plain text)</a></p>
+    </div>
+  </footer>
+
+  <noscript>
+    <p class="note note--warn">This page is static and needs no JavaScript. No credentials are required.</p>
+  </noscript>
+</body>
+</html>

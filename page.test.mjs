@@ -14,8 +14,9 @@ import { readFile } from 'node:fs/promises';
 const root = new URL('./', import.meta.url);
 const read = (file) => readFile(new URL(file, root), 'utf8');
 
-const [html, app, css, server, readme, pkgText] = await Promise.all([
+const [html, about, app, css, server, readme, pkgText] = await Promise.all([
   read('index.html'),
+  read('about.html'),
   read('app.js'),
   read('styles.css'),
   read('server.mjs'),
@@ -128,6 +129,48 @@ test('the offline home screen explains the empty adapter list without invented d
   assert.match(server, /network:\s*'disabled'/);
 });
 
+test('the design selector, SD wording, method, and CSP setup path are explicit', () => {
+  assert.match(html, /id="design"/);
+  assert.match(html, /value="independent"/);
+  assert.match(html, /value="paired"/);
+  assert.match(html, /Different people or units in each condition/);
+  assert.match(html, /Same people or units in both conditions/);
+  assert.match(html, /Standard deviation \(SD\)/);
+  assert.match(html, /About 4 SDs cover most values/);
+  assert.match(html, /within-pair difference/);
+  assert.match(html, /id="out-method"/);
+  assert.match(html, /How to check the rule/);
+  assert.match(html, /connect-src/);
+  assert.match(html, /render the data into the page/);
+  assert.match(html, /about\.html/);
+
+  assert.match(app, /buildCiMethod/);
+  assert.match(app, /buildInputsLine/);
+  assert.match(app, /buildPlanningTable\(plan\.sigma, plan\.delta, plan\.design\)/);
+  assert.match(app, /afterEdit\(readForm\(\)/);
+  assert.match(app, /syncErrors/);
+  assert.doesNotMatch(app, /function clearErrorFor/);
+
+  assert.match(css, /\.method/);
+  assert.match(css, /\.doc/);
+});
+
+test('the about page is a rendered, offline explanation with no remote assets', () => {
+  assert.match(about, /How Testable works/);
+  assert.match(about, /Independent groups/);
+  assert.match(about, /paired/i);
+  assert.match(about, /underpowered/i);
+  assert.match(about, /1\.96/);
+  assert.match(about, /Verification status/);
+  assert.match(about, /not been executed|not executed/i);
+  assert.match(about, /href="\.\/"/);
+  assert.match(about, /MIT license/);
+  assert.doesNotMatch(about, /(?:src|href)="(?:https?:)?\/\//i);
+  assert.doesNotMatch(about, /<script\b/i);
+  assert.doesNotMatch(about, /\sstyle="/i);
+  assert.equal((about.match(/<h1\b/g) || []).length, 1);
+});
+
 test('responsive, print, focus, and reduced-motion states are present', () => {
   assert.match(css, /@media print/);
   assert.match(css, /@page/);
@@ -189,6 +232,11 @@ test('the README documents the run, test, threat, and verification details', () 
   assert.match(readme, /Verification status/i);
   assert.match(readme, /Browser checks still required/i);
   assert.match(readme, /AI assistance|AI-assisted/i);
+  assert.match(readme, /paired/i);
+  assert.match(readme, /underpowered/i);
+  assert.match(readme, /connect-src/i);
+  assert.match(readme, /form-state\.test\.mjs/);
+  assert.match(readme, /about\.html/);
 });
 
 test('the app wires the threat into the form, card, and local state', () => {

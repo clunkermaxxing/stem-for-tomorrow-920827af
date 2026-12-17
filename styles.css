@@ -934,6 +934,26 @@ select[aria-invalid="true"] {
   overflow-wrap: anywhere;
 }
 
+.method {
+  margin: 0 0 18px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.method .rule__label {
+  margin-bottom: 6px;
+  color: var(--ink-faint);
+}
+
+.method p:last-child {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
 .threat {
   margin: 0 0 22px;
   padding: 12px 0 0;
@@ -1242,6 +1262,78 @@ select[aria-invalid="true"] {
 
 .site-foot a {
   color: var(--ink-soft);
+}
+
+.doc {
+  width: min(820px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 44px 0 24px;
+}
+
+.doc h1 {
+  max-width: 20ch;
+  margin: 0 0 18px;
+  font-family: var(--serif);
+  font-size: clamp(2.1rem, 4.4vw, 3.4rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+}
+
+.doc h2 {
+  margin: 34px 0 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-strong);
+  font-family: var(--serif);
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.doc p,
+.doc li {
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.doc ul,
+.doc ol {
+  padding-left: 22px;
+}
+
+.doc li {
+  margin: 6px 0;
+}
+
+.doc code {
+  overflow-wrap: anywhere;
+}
+
+.doc .doc__back {
+  margin: 0 0 22px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.doc .doc__note {
+  margin: 20px 0;
+  padding: 14px 16px;
+  border-left: 3px solid var(--signal);
+  background: var(--signal-tint);
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+@media (max-width: 640px) {
+  .doc {
+    width: calc(100% - 32px);
+    padding-top: 30px;
+  }
 }
 
 .print-only {
@@ -1621,6 +1713,16 @@ select[aria-invalid="true"] {
     line-height: 1.38;
   }
 
+  .method {
+    margin-bottom: 2mm;
+    padding: 1.5mm 0;
+  }
+
+  .method p:last-child {
+    font-size: 7.6pt;
+    line-height: 1.35;
+  }
+
   .threat {
     margin: 0 0 2mm;
     padding: 1.5mm 0 0;
@@ -1697,6 +1799,7 @@ select[aria-invalid="true"] {
   }
 
   .rule,
+  .method,
   .hypothesis,
   .threat,
   .numbers,

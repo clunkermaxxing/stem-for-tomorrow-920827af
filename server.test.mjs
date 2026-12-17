@@ -44,6 +44,16 @@ test('serves the planner with a deny-by-default CSP', async () => {
   assert.match(html, /No external requests/);
 });
 
+test('serves the rendered about page without a network dependency', async () => {
+  const response = await fetch(`${base}/about.html`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  const html = await response.text();
+  assert.match(html, /How Testable works/);
+  assert.match(html, /connect-src/);
+  assert.doesNotMatch(html, /<script\b/i);
+});
+
 test('serves the pure logic module as JavaScript', async () => {
   const response = await fetch(`${base}/logic.mjs`);
   assert.equal(response.status, 200);

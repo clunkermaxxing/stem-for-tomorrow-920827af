@@ -5,10 +5,13 @@
  * logic.test.mjs with known values and property-style checks.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
-/** Version 1 links predate the optional threat field and still open. */
-const SUPPORTED_LINK_VERSIONS = new Set([1, SCHEMA_VERSION]);
+/**
+ * Version 1 links predate the optional threat field; version 2 links predate
+ * the explicit design field. Both still open with safe defaults.
+ */
+const SUPPORTED_LINK_VERSIONS = new Set([1, 2, SCHEMA_VERSION]);
 
 /** Two-sided 95% confidence. */
 export const Z_975 = 1.959963984540054;
@@ -29,7 +32,11 @@ export const LIMITS = Object.freeze({
 
 export const DIRECTIONS = Object.freeze(['higher', 'lower', 'different']);
 
+/** Independent groups are randomised between units; paired is within-unit. */
+export const DESIGNS = Object.freeze(['independent', 'paired']);
+
 const DIRECTION_SET = new Set(DIRECTIONS);
+const DESIGN_SET = new Set(DESIGNS);
 const DECIMAL_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 
 export class PlanLinkError extends Error {
@@ -74,19 +81,26 @@ function assertPositiveNumber(value, label) {
 }
 
 /**
- * Observations per condition for a two-sample comparison of means.
+ * Observations per condition for a comparison of means.
  *
- * n = 2 * (z_(1-alpha/2) + z_power)^2 * (sigma / delta)^2
+ * Independent groups: n = 2 * (z_(1-alpha/2) + z_power)^2 * (sigma / delta)^2
+ * Paired / repeated measures: n = (z_(1-alpha/2) + z_power)^2 * (sigma_diff / delta)^2
  *
- * The returned `planned` value is clamped to [MIN_TRIALS, MAX_TRIALS];
- * `unclamped` and the flags preserve what the formula actually said.
+ * `sigma` is the outcome SD for independent groups and the SD of within-pair
+ * differences for a paired design. The returned `planned` value is clamped to
+ * [MIN_TRIALS, MAX_TRIALS]; `unclamped` and the flags preserve what the formula
+ * actually said.
  */
-export function sampleSizePerCondition(sigma, delta) {
-  assertPositiveNumber(sigma, 'Typical variation');
+export function sampleSizePerCondition(sigma, delta, design = 'independent') {
+  assertPositiveNumber(sigma, 'Standard deviation');
   assertPositiveNumber(delta, 'Smallest difference');
+  if (!DESIGN_SET.has(design)) {
+    throw new RangeError('Design must be "independent" or "paired".');
+  }
 
   const z = Z_975 + Z_80;
-  const raw = 2 * z * z * ((sigma / delta) ** 2);
+  const groups = design === 'paired' ? 1 : 2;
+  const raw = groups * z * z * ((sigma / delta) ** 2);
   if (!Number.isFinite(raw)) {
     throw new RangeError('The ratio between variation and difference is too extreme to plan.');
   }
@@ -123,6 +137,16 @@ export function validatePlan(raw = {}) {
   } else {
     values.direction = 'higher';
     errors.direction = 'Choose whether B will be higher, lower, or different.';
+  }
+
+  const rawDesign = normalizeText(input.design);
+  if (rawDesign === '') {
+    values.design = 'independent';
+  } else if (DESIGN_SET.has(rawDesign)) {
+    values.design = rawDesign;
+  } else {
+    values.design = 'independent';
+    errors.design = 'Choose independent groups or a paired design.';
   }
 
   if (values.question === '') {
@@ -170,9 +194,9 @@ export function validatePlan(raw = {}) {
   const delta = toFiniteNumber(input.delta);
 
   if (sigma === null || sigma <= 0) {
-    errors.sigma = 'Enter a positive number for typical variation.';
+    errors.sigma = 'Enter a positive standard deviation (SD).';
   } else if (sigma < 1e-9) {
-    errors.sigma = 'Enter a value of at least 0.000000001 for typical variation.';
+    errors.sigma = 'Enter an SD of at least 0.000000001.';
   } else if (sigma > 1e9) {
     errors.sigma = 'That number is too large for this planner.';
   } else {
@@ -190,32 +214,32 @@ export function validatePlan(raw = {}) {
   }
 
   if (Object.keys(errors).length === 0) {
-    const size = sampleSizePerCondition(values.sigma, values.delta);
+    const size = sampleSizePerCondition(values.sigma, values.delta, values.design);
 
     if (size.capped) {
       warnings.push({
         code: 'capped',
-        message: `The formula asks for ${size.unclamped} observations per condition. This planner caps the card at ${MAX_TRIALS}; increase the smallest difference or reduce variation.`,
+        message: `The formula asks for ${size.unclamped} observations per condition. This planner caps the card at ${MAX_TRIALS}, so the capped plan is underpowered for the target (below 80% power); increase the smallest difference or reduce the SD.`,
       });
     }
     if (size.floored) {
       warnings.push({
         code: 'floored',
-        message: `The formula suggests ${size.unclamped} per condition, fewer than the minimum of ${MIN_TRIALS}. The planner enforces ${MIN_TRIALS} per condition.`,
+        message: `The formula suggests ${size.unclamped} per condition, fewer than the minimum of ${MIN_TRIALS}. The planner uses ${MIN_TRIALS}, which meets or exceeds the 80% target.`,
       });
     }
     if (values.delta > values.sigma * 4) {
       warnings.push({
         code: 'large-delta',
         message:
-          'The difference you want to detect is more than 4× the typical variation. Check that both numbers use the same unit.',
+          'The difference you want to detect is more than 4× the standard deviation. Check that both numbers use the same unit.',
       });
     }
     if (values.delta < values.sigma * 0.1) {
       warnings.push({
         code: 'small-delta',
         message:
-          'The difference you want to detect is less than one-tenth of the typical variation. That usually needs far more observations than the cap allows.',
+          'The difference you want to detect is less than one-tenth of the standard deviation. That usually needs far more observations than the cap allows.',
       });
     }
   }
@@ -239,8 +263,13 @@ export function buildHypothesis(plan) {
       : plan.direction === 'different'
         ? 'differ'
         : 'be higher';
+  const amount = `by at least ${formatNumber(plan.delta)} ${unit}`;
 
-  return `If ${plan.conditionB} is compared with ${plan.conditionA}, then the mean ${outcome} will ${phrase} by at least ${formatNumber(plan.delta)} ${unit}.`;
+  if (plan.design === 'paired') {
+    return `If each participant or unit experiences both ${plan.conditionA} and ${plan.conditionB}, with the order randomized, then the mean within-pair difference in ${outcome} (B minus A) will ${phrase} ${amount}.`;
+  }
+
+  return `If ${plan.conditionB} is compared with ${plan.conditionA} across different participants or units, then the mean ${outcome} will ${phrase} ${amount}.`;
 }
 
 export function buildDecisionRule(plan, observationsPerCondition) {
@@ -251,6 +280,7 @@ export function buildDecisionRule(plan, observationsPerCondition) {
   const outcome = plan.outcome || 'the outcome';
   const unit = plan.unit || 'units';
   const total = observationsPerCondition * 2;
+  const paired = plan.design === 'paired';
 
   let threshold;
   if (plan.direction === 'lower') {
@@ -261,20 +291,81 @@ export function buildDecisionRule(plan, observationsPerCondition) {
     threshold = `${plan.conditionB} is higher than ${plan.conditionA} by at least ${formatNumber(plan.delta)} ${unit}`;
   }
 
-  return `Collect ${observationsPerCondition} observations per condition (${total} total), assigning the order randomly. Compare the mean ${outcome}. Claim support for the hypothesis only if ${threshold} and the 95% confidence interval for the difference excludes zero. Otherwise report the result as inconclusive — not as evidence that there is no effect.`;
+  const collect = paired
+    ? `Collect ${observationsPerCondition} pairs (${total} observations total) by measuring each participant or unit in both conditions. Randomize the order of A and B separately for each participant.`
+    : `Collect ${observationsPerCondition} observations per condition (${total} total) by randomly assigning participants or units to A or B.`;
+  const compare = paired
+    ? `For each participant or unit, compute ${outcome} in B minus ${outcome} in A, then compare the mean of those within-pair differences.`
+    : `Compare the mean ${outcome} in condition A with the mean ${outcome} in condition B.`;
+
+  return `${collect} ${compare} Claim support for the hypothesis only if ${threshold} and the 95% confidence interval for the difference excludes zero. Otherwise report the result as inconclusive — not as evidence that there is no effect.`;
 }
 
 export function buildAssumptionNote(plan, size) {
+  const power = size.capped ? 'a requested 80% power target' : '80% power';
   const base =
-    'Planning estimate: two-sided 95% confidence, 80% power, equal variation in both conditions, and independent observations. It assumes an approximately normal outcome (or enough observations for the normal approximation). It is a target, not a guarantee.';
+    plan.design === 'paired'
+      ? `Planning estimate for a paired design: two-sided 95% confidence, ${power}, the entered SD is the SD of within-pair differences, pairs are independent, and the differences are approximately normal. It is a target, not a guarantee.`
+      : `Planning estimate for independent groups: two-sided 95% confidence, ${power}, similar SD in both conditions, independent observations, and an approximately normal outcome (or enough observations for the normal approximation). It is a target, not a guarantee.`;
+
+  const parts = [base];
 
   if (size.capped) {
-    return `${base} The formula asks for ${size.unclamped} per condition; this card caps the plan at ${MAX_TRIALS}.`;
+    parts.push(
+      `The formula asks for ${size.unclamped} per condition; the card caps at ${MAX_TRIALS}, so this plan is underpowered for the target (below 80% power). Increase the smallest difference or reduce the SD.`,
+    );
+  } else if (size.floored) {
+    parts.push(
+      `The formula asks for fewer than ${MIN_TRIALS} per condition; the card uses ${MIN_TRIALS}, which meets or exceeds the 80% target.`,
+    );
   }
+
   if (size.planned < 30) {
-    return `${base} With fewer than 30 per condition, treat the normal approximation as rough.`;
+    parts.push('With fewer than 30 per condition, treat the normal approximation as rough.');
   }
-  return base;
+
+  return parts.join(' ');
+}
+
+/**
+ * Plain-language instructions for the interval the decision rule asks the
+ * student to compute. The app stays a planning tool: these are formulas and a
+ * worked illustration at the planned n, not an analysis of collected data.
+ */
+export function buildCiMethod(plan, size) {
+  const n = size.planned;
+  const paired = plan.design === 'paired';
+  const se = paired ? plan.sigma / Math.sqrt(n) : plan.sigma * Math.sqrt(2 / n);
+  const margin = Z_975 * se;
+  const center = plan.direction === 'lower' ? -plan.delta : plan.delta;
+  const low = center - margin;
+  const high = center + margin;
+  const seFormula = paired
+    ? 'SE = s_diff / sqrt(n), where s_diff is the SD of the within-pair differences and n is the number of pairs'
+    : 'SE = sqrt(sA^2/nA + sB^2/nB), using each condition’s SD and number of observations';
+  const exclude =
+    plan.direction === 'lower'
+      ? 'the whole interval is below zero'
+      : plan.direction === 'different'
+        ? 'the whole interval is above zero or the whole interval is below zero'
+        : 'the whole interval is above zero';
+
+  return `Compute the difference between the condition means (B minus A). ${seFormula}. The 95% interval is difference ± 1.96 × SE. At your planned n, if the observed difference were exactly your target and the SD stayed at your estimate, SE ≈ ${formatNumber(se)} ${plan.unit} and the interval would be about [${formatNumber(low)}, ${formatNumber(high)}] ${plan.unit}. Claim support only if ${exclude} and the difference reaches the target in the predicted direction (${formatNumber(plan.delta)} ${plan.unit}). This app does not collect your data; do the arithmetic on paper or in a spreadsheet.`;
+}
+
+/** A conditional inputs line so clamped plans never imply 80% power. */
+export function buildInputsLine(plan, size) {
+  const designLabel = plan.design === 'paired' ? 'paired design' : 'independent groups';
+  const sdLabel = plan.design === 'paired' ? 'SD of differences' : 'SD';
+  let power;
+  if (size.capped) {
+    power = `target not met at ${MAX_TRIALS} (underpowered)`;
+  } else if (size.floored) {
+    power = `≥80% power at the ${MIN_TRIALS} minimum`;
+  } else {
+    power = '80% power';
+  }
+  return `${sdLabel} ${formatNumber(plan.sigma)} ${plan.unit} · 95% confidence · ${power} · ${designLabel}`;
 }
 
 export function buildValidityChecks(plan) {
@@ -282,12 +373,18 @@ export function buildValidityChecks(plan) {
   const unit = plan.unit || 'units';
   const a = plan.conditionA || 'condition A';
   const b = plan.conditionB || 'condition B';
+  const paired = plan.design === 'paired';
 
   return [
-    {
-      title: 'Randomize the order',
-      body: `Flip a coin or use a random list for every observation. Do not run all observations for ${a} first and all observations for ${b} second.`,
-    },
+    paired
+      ? {
+          title: 'Randomize the order',
+          body: `Flip a coin separately for each participant to decide whether ${a} or ${b} comes first. Do not run ${a} for everyone first and ${b} second. If order could matter, balance the sequence across participants.`,
+        }
+      : {
+          title: 'Assign at random',
+          body: `Randomly assign each participant or unit to ${a} or ${b} with a coin flip or random list. Do not let people choose their condition, and do not run all ${a} first and all ${b} second.`,
+        },
     {
       title: 'Hold everything else constant',
       body: `Measure ${outcome} the same way in both conditions: same instrument, instructions, time of day, and duration.`,
@@ -315,22 +412,37 @@ export const PLANNING_RATIOS = Object.freeze([2, 1, 0.5, 0.25]);
 
 /**
  * A small table showing how the sample size changes with the target
- * difference, holding the user's typical variation fixed.
+ * difference, holding the user's variation fixed. The user's actual ratio is
+ * inserted as its own row (and marked current) so the table never claims a
+ * marker that is missing.
  */
-export function buildPlanningTable(sigma) {
+export function buildPlanningTable(sigma, delta, design = 'independent') {
   if (typeof sigma !== 'number' || !Number.isFinite(sigma) || sigma <= 0) {
     return [];
   }
+  if (!DESIGN_SET.has(design)) return [];
 
-  return PLANNING_RATIOS.map((ratio) => {
-    const delta = sigma * ratio;
-    const size = sampleSizePerCondition(sigma, delta);
+  const currentRatio =
+    typeof delta === 'number' && Number.isFinite(delta) && delta > 0 ? delta / sigma : null;
+  const ratios = [...PLANNING_RATIOS];
+  if (currentRatio !== null && Number.isFinite(currentRatio)) ratios.push(currentRatio);
+
+  const unique = [];
+  for (const ratio of ratios) {
+    if (!unique.some((known) => Math.abs(known - ratio) < 1e-9)) unique.push(ratio);
+  }
+  unique.sort((left, right) => right - left);
+
+  return unique.map((ratio) => {
+    const rowDelta = sigma * ratio;
+    const size = sampleSizePerCondition(sigma, rowDelta, design);
     return {
       ratio,
-      delta,
+      delta: rowDelta,
       n: size.planned,
       unclamped: size.unclamped,
       capped: size.capped,
+      current: currentRatio !== null && Math.abs(ratio - currentRatio) < 1e-9,
     };
   });
 }
@@ -349,6 +461,7 @@ export function buildProtocolText(plan, size, checks, options = {}) {
   push('CONDITIONS');
   push(`A: ${plan.conditionA}`);
   push(`B: ${plan.conditionB}`);
+  push(`Design: ${plan.design === 'paired' ? 'paired / repeated measures (same units in both conditions)' : 'independent groups (different units in each condition)'}`);
   push(`Prediction: ${plan.direction === 'lower' ? 'B lower than A' : plan.direction === 'different' ? 'B different from A' : 'B higher than A'}`);
   push();
   push('OUTCOME');
@@ -357,18 +470,21 @@ export function buildProtocolText(plan, size, checks, options = {}) {
   push('PLAN');
   push(`${size.planned} observations per condition; ${size.planned * 2} total observations.`);
   if (size.capped) {
-    push(`Cap note: the formula asks for ${size.unclamped} per condition; this planner caps the plan at ${MAX_TRIALS}.`);
+    push(`Cap note: the formula asks for ${size.unclamped} per condition; this planner caps the plan at ${MAX_TRIALS}, so it is underpowered for the target (below 80% power).`);
   }
   if (size.floored) {
-    push(`Minimum note: the formula suggests ${size.unclamped} per condition; the planner enforces ${MIN_TRIALS}.`);
+    push(`Minimum note: the formula suggests ${size.unclamped} per condition; the planner uses ${MIN_TRIALS}, which meets or exceeds the 80% target.`);
   }
-  push('Planning estimate: two-sided 95% confidence, 80% power. Assumes independent observations, similar variation in both conditions, and an approximately normal outcome or at least 30 per condition. Not a guarantee.');
+  push(buildAssumptionNote(plan, size));
   push();
   push('OPERATIONAL HYPOTHESIS');
   push(buildHypothesis(plan));
   push();
   push('DECISION RULE');
   push(buildDecisionRule(plan, size.planned));
+  push();
+  push('HOW TO CHECK THE RULE');
+  push(buildCiMethod(plan, size));
   push();
   push('VALIDITY CHECKS');
   checks.forEach((check, index) => {
@@ -453,6 +569,7 @@ export function encodePlan(plan) {
     d: p.delta,
     t: p.threat,
     dir: p.direction,
+    g: p.design,
   };
   return toBase64Url(JSON.stringify(payload));
 }
@@ -490,9 +607,10 @@ export function decodePlan(token) {
       version >= 2
         ? asOptionalString(own(payload, 't'), LIMITS.threat, 'threat')
         : '',
-    sigma: asNumber(own(payload, 's'), 'typical variation'),
+    sigma: asNumber(own(payload, 's'), 'standard deviation'),
     delta: asNumber(own(payload, 'd'), 'smallest difference'),
     direction: asString(own(payload, 'dir'), 16, 'prediction'),
+    design: version >= 3 ? asString(own(payload, 'g'), 20, 'design') : 'independent',
   };
 
   if (!DIRECTION_SET.has(candidate.direction)) {

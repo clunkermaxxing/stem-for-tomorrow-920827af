@@ -3,8 +3,10 @@ import {
   MIN_TRIALS,
   PlanLinkError,
   buildAssumptionNote,
+  buildCiMethod,
   buildDecisionRule,
   buildHypothesis,
+  buildInputsLine,
   buildPlanningTable,
   buildProtocolText,
   buildShareUrl,
@@ -15,6 +17,7 @@ import {
   sampleSizePerCondition,
   validatePlan,
 } from './logic.mjs';
+import { afterEdit } from './form-state.mjs';
 
 const STORAGE_KEY = 'testable.plan.v1';
 const FIELD_IDS = [
@@ -25,6 +28,7 @@ const FIELD_IDS = [
   'unit',
   'threat',
   'direction',
+  'design',
   'sigma',
   'delta',
 ];
@@ -36,13 +40,15 @@ const FIELD_LABELS = {
   unit: 'Unit',
   threat: 'Biggest threat',
   direction: 'Prediction',
-  sigma: 'Typical variation',
+  design: 'Design',
+  sigma: 'Standard deviation',
   delta: 'Smallest difference',
 };
 
 const EXAMPLES = [
   {
     label: 'Walk & recall',
+    designLabel: 'independent groups',
     values: {
       question: 'Does a 10-minute walk before a quiz improve recall?',
       conditionA: 'Sit quietly for 10 minutes',
@@ -51,12 +57,14 @@ const EXAMPLES = [
       unit: 'points',
       sigma: 8,
       delta: 4,
-      threat: 'Students might guess the walking condition and try harder on the quiz.',
+      design: 'independent',
+      threat: 'Students in the walking group might arrive more alert for reasons other than the walk.',
       direction: 'higher',
     },
   },
   {
     label: 'Light & seedlings',
+    designLabel: 'independent groups',
     values: {
       question: 'Does blue light change seedling height after two weeks?',
       conditionA: 'White light',
@@ -65,12 +73,14 @@ const EXAMPLES = [
       unit: 'cm',
       sigma: 1.8,
       delta: 1,
+      design: 'independent',
       threat: 'The blue lamp might also run hotter, so light and temperature change together.',
       direction: 'different',
     },
   },
   {
     label: 'Spaced practice',
+    designLabel: 'paired / within-student',
     values: {
       question: 'Does spaced practice improve weekly test scores?',
       conditionA: 'Massed practice',
@@ -79,7 +89,8 @@ const EXAMPLES = [
       unit: 'points',
       sigma: 10,
       delta: 5,
-      threat: 'The weekly tests might differ in difficulty, not just the practice schedule.',
+      design: 'paired',
+      threat: 'The two practice sets might differ in difficulty, so use matched material and randomize which set gets which schedule.',
       direction: 'higher',
     },
   },
@@ -106,6 +117,7 @@ let currentChecks = [];
 let storageEnabled = true;
 let exampleIndex = 0;
 let liveTimer = null;
+let hasAttemptedBuild = false;
 
 function storageIsAvailable() {
   try {
@@ -166,8 +178,25 @@ function clearFieldErrors() {
   errorSummary.hidden = true;
 }
 
-function showErrors(errors) {
+function makeSummaryItem(key, message) {
+  const item = document.createElement('li');
+  item.dataset.field = key;
+  const link = document.createElement('a');
+  link.href = `#${key}`;
+  link.textContent = `${FIELD_LABELS[key] || key}: ${message}`;
+  link.addEventListener('click', (event) => {
+    event.preventDefault();
+    const field = document.getElementById(key);
+    if (field) field.focus();
+  });
+  item.appendChild(link);
+  return item;
+}
+
+function renderErrors(errors, { focus = false } = {}) {
   clearFieldErrors();
+  const entries = Object.entries(errors);
+  if (entries.length === 0) return;
 
   const title = document.createElement('p');
   title.className = 'error-summary__title';
@@ -175,7 +204,7 @@ function showErrors(errors) {
   const list = document.createElement('ul');
 
   let firstField = null;
-  for (const [key, message] of Object.entries(errors)) {
+  for (const [key, message] of entries) {
     const field = document.getElementById(key);
     const error = document.getElementById(`${key}-error`);
 
@@ -188,22 +217,13 @@ function showErrors(errors) {
       error.hidden = false;
     }
 
-    const item = document.createElement('li');
-    item.dataset.field = key;
-    const link = document.createElement('a');
-    link.href = `#${key}`;
-    link.textContent = `${FIELD_LABELS[key] || key}: ${message}`;
-    link.addEventListener('click', (event) => {
-      event.preventDefault();
-      if (field) field.focus();
-    });
-    item.appendChild(link);
-    list.appendChild(item);
+    list.appendChild(makeSummaryItem(key, message));
   }
 
   errorSummary.append(title, list);
   errorSummary.hidden = false;
 
+  if (!focus) return;
   if (firstField) {
     firstField.focus();
   } else {
@@ -211,21 +231,67 @@ function showErrors(errors) {
   }
 }
 
-function clearErrorFor(target) {
-  if (!FIELD_IDS.includes(target.id)) return;
-  const error = document.getElementById(`${target.id}-error`);
-  if (error) {
-    error.textContent = '';
-    error.hidden = true;
-  }
-  target.removeAttribute('aria-invalid');
+/**
+ * Revalidate the whole form after an edit. Only an actually valid field loses
+ * its error; typing a space into an invalid field never hides the message.
+ */
+function syncErrors(errors) {
+  for (const id of FIELD_IDS) {
+    const message = errors[id] || '';
+    const field = document.getElementById(id);
+    const error = document.getElementById(`${id}-error`);
+    const existing = errorSummary.querySelector(`[data-field="${id}"]`);
 
-  const item = errorSummary.querySelector(`[data-field="${target.id}"]`);
-  if (item) item.remove();
+    if (message) {
+      if (field) field.setAttribute('aria-invalid', 'true');
+      if (error) {
+        error.textContent = message;
+        error.hidden = false;
+      }
+      if (existing) {
+        const link = existing.querySelector('a');
+        if (link) link.textContent = `${FIELD_LABELS[id] || id}: ${message}`;
+      } else {
+        let list = errorSummary.querySelector('ul');
+        if (!list) {
+          const title = document.createElement('p');
+          title.className = 'error-summary__title';
+          title.textContent = 'Check these fields';
+          list = document.createElement('ul');
+          errorSummary.append(title, list);
+        }
+        list.appendChild(makeSummaryItem(id, message));
+      }
+    } else {
+      if (field) field.removeAttribute('aria-invalid');
+      if (error) {
+        error.textContent = '';
+        error.hidden = true;
+      }
+      if (existing) existing.remove();
+    }
+  }
+
   const list = errorSummary.querySelector('ul');
   if (!list || list.children.length === 0) {
+    errorSummary.replaceChildren();
     errorSummary.hidden = true;
+  } else {
+    errorSummary.hidden = false;
   }
+}
+
+function handleEdit() {
+  setActiveExample(null);
+  updateDesignHints();
+  invalidateRenderedPlan();
+
+  const state = afterEdit(readForm(), { attempted: hasAttemptedBuild });
+  if (!hasAttemptedBuild) return;
+
+  syncErrors(state.errors);
+  showEmptyState(state.emptyMessage);
+  liveStatus.textContent = state.emptyMessage;
 }
 
 function invalidateRenderedPlan() {
@@ -258,6 +324,7 @@ function readForm() {
     unit: document.getElementById('unit').value,
     threat: document.getElementById('threat').value,
     direction: document.getElementById('direction').value,
+    design: document.getElementById('design').value,
     sigma: parseDecimal(document.getElementById('sigma').value),
     delta: parseDecimal(document.getElementById('delta').value),
   };
@@ -270,6 +337,18 @@ function applyPlanToForm(plan) {
   document.getElementById('sigma').value = String(plan.sigma);
   document.getElementById('delta').value = String(plan.delta);
   document.getElementById('direction').value = plan.direction;
+  document.getElementById('design').value = plan.design === 'paired' ? 'paired' : 'independent';
+  updateDesignHints();
+}
+
+function updateDesignHints() {
+  const design = document.getElementById('design').value;
+  const sigmaHint = document.getElementById('sigma-hint');
+  if (!sigmaHint) return;
+  sigmaHint.textContent =
+    design === 'paired'
+      ? 'The SD of each participant’s within-pair difference (B minus A). About 4 SDs cover most differences; if you only know the range of changes, divide it by 4.'
+      : 'The SD of the outcome across people or units. About 4 SDs cover most values; if you only know the range, divide it by 4.';
 }
 
 function formatDate(date = new Date()) {
@@ -306,19 +385,20 @@ function renderChecks(checks) {
 function renderTable(plan) {
   const body = document.getElementById('out-table');
   body.replaceChildren();
-  const rows = buildPlanningTable(plan.sigma);
+  const rows = buildPlanningTable(plan.sigma, plan.delta, plan.design);
+  const variationLabel = plan.design === 'paired' ? 'SD of differences' : 'SD';
 
   for (const row of rows) {
     const tr = document.createElement('tr');
     const th = document.createElement('th');
     th.scope = 'row';
-    th.textContent = `${formatNumber(row.ratio)}× typical variation`;
+    th.textContent = `${formatNumber(row.ratio)}× ${variationLabel}`;
 
     const td = document.createElement('td');
     td.textContent = row.capped ? `${MAX_TRIALS} (capped)` : String(row.n);
     if (row.capped) td.title = `The formula asks for ${row.unclamped}`;
 
-    if (Math.abs(plan.delta / plan.sigma - row.ratio) < 1e-9) {
+    if (row.current) {
       tr.classList.add('is-current');
       const marker = document.createElement('span');
       marker.className = 'table__mark';
@@ -357,7 +437,7 @@ function renderWarnings(warnings) {
 }
 
 function renderResult(plan, warnings) {
-  const size = sampleSizePerCondition(plan.sigma, plan.delta);
+  const size = sampleSizePerCondition(plan.sigma, plan.delta, plan.design);
   const checks = buildValidityChecks(plan);
 
   currentPlan = plan;
@@ -369,9 +449,10 @@ function renderResult(plan, warnings) {
   document.getElementById('out-total').textContent = String(size.planned * 2);
   document.getElementById('out-delta').textContent = formatNumber(plan.delta);
   document.getElementById('out-delta-unit').textContent = `${plan.unit} to detect`;
-  document.getElementById('out-inputs').textContent = `Typical variation ${formatNumber(plan.sigma)} ${plan.unit} · 95% confidence · 80% power`;
+  document.getElementById('out-inputs').textContent = buildInputsLine(plan, size);
   document.getElementById('out-assumption').textContent = buildAssumptionNote(plan, size);
   document.getElementById('out-rule').textContent = buildDecisionRule(plan, size.planned);
+  document.getElementById('out-method').textContent = buildCiMethod(plan, size);
   document.getElementById('out-hypothesis').textContent = buildHypothesis(plan);
   document.getElementById('out-iv').textContent = `${plan.conditionA} vs ${plan.conditionB}`;
   document.getElementById('out-dv').textContent = `${plan.outcome} (${plan.unit})`;
@@ -388,10 +469,10 @@ function renderResult(plan, warnings) {
 
   const capNote = document.getElementById('out-cap-note');
   if (size.capped) {
-    capNote.textContent = `Your target needs ${size.unclamped} per condition by the formula. The card is capped at ${MAX_TRIALS}; increase the smallest difference or reduce variation.`;
+    capNote.textContent = `Your target needs ${size.unclamped} per condition by the formula. The card caps at ${MAX_TRIALS}, so this plan is underpowered for the target (below 80% power); increase the smallest difference or reduce the SD.`;
     capNote.hidden = false;
   } else if (size.floored) {
-    capNote.textContent = `The formula suggests ${size.unclamped} per condition. The card enforces a minimum of ${MIN_TRIALS} per condition.`;
+    capNote.textContent = `The formula suggests ${size.unclamped} per condition. The card uses ${MIN_TRIALS}, which meets or exceeds the 80% target.`;
     capNote.hidden = false;
   } else {
     capNote.textContent = '';
@@ -406,10 +487,12 @@ function renderResult(plan, warnings) {
 }
 
 function announceResult(plan, warnings) {
-  const size = sampleSizePerCondition(plan.sigma, plan.delta);
+  const size = sampleSizePerCondition(plan.sigma, plan.delta, plan.design);
   let message = `Plan built: ${size.planned} observations per condition, ${size.planned * 2} total observations.`;
   if (size.capped) {
-    message += ` The formula asked for ${size.unclamped} per condition, so the plan is capped.`;
+    message += ` The formula asked for ${size.unclamped} per condition; the capped plan is underpowered for the target.`;
+  } else if (size.floored) {
+    message += ` The formula asked for fewer than ${MIN_TRIALS}; the minimum meets or exceeds 80% power.`;
   }
   if (warnings.some((warning) => warning.code === 'large-delta' || warning.code === 'small-delta')) {
     message += ' Check the warnings.';
@@ -424,9 +507,13 @@ function announceResult(plan, warnings) {
 
 function maybeScrollToResult() {
   if (!resultPanel) return;
+  // On desktop the form and card sit side by side; scrolling would move the
+  // form out of view. Only bring the card up on the single-column layout.
+  if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 980px)').matches) {
+    return;
+  }
   const rect = resultPanel.getBoundingClientRect();
-  const enoughVisible = rect.top >= 0 && rect.top < window.innerHeight * 0.7;
-  if (enoughVisible) return;
+  if (rect.top < window.innerHeight) return;
   const reduce =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -461,10 +548,12 @@ function readSavedPlan() {
 
 function buildFromValues(values, options = {}) {
   const result = validatePlan(values);
+  hasAttemptedBuild = true;
 
   if (!result.ok) {
-    showErrors(result.errors);
+    renderErrors(result.errors, { focus: true });
     showEmptyState('Fix the highlighted fields to build the plan.');
+    liveStatus.textContent = 'Plan not built. Check the highlighted fields.';
     setExportStatus('');
     clearFallback();
     currentPlan = null;
@@ -479,6 +568,7 @@ function buildFromValues(values, options = {}) {
     return false;
   }
 
+  clearFieldErrors();
   renderResult(result.plan, result.warnings);
   setLoadNote('');
 
@@ -558,7 +648,10 @@ async function copyText(text, successMessage) {
   fallbackWrap.hidden = false;
   fallbackText.focus();
   fallbackText.select();
-  setExportStatus('Automatic copy was blocked. The text is selected below — press Ctrl/Cmd+C.', 'warn');
+  setExportStatus(
+    'Automatic copy was blocked. The text is selected below — press Ctrl/Cmd+C, or on a phone long-press and choose Copy.',
+    'warn',
+  );
 }
 
 function restoreFromHash() {
@@ -610,6 +703,9 @@ function restoreOnLoad() {
 function resetAll() {
   form.reset();
   document.getElementById('direction').value = 'higher';
+  document.getElementById('design').value = 'independent';
+  updateDesignHints();
+  hasAttemptedBuild = false;
   setActiveExample(null);
   clearFieldErrors();
   setLoadNote('');
@@ -637,22 +733,15 @@ function resetAll() {
 function init() {
   storageEnabled = storageIsAvailable();
   if (!storageEnabled) showStorageNote();
+  updateDesignHints();
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     buildFromValues(readForm(), { announce: true, updateHash: true, save: true });
   });
 
-  form.addEventListener('input', (event) => {
-    clearErrorFor(event.target);
-    setActiveExample(null);
-    invalidateRenderedPlan();
-  });
-  form.addEventListener('change', (event) => {
-    clearErrorFor(event.target);
-    setActiveExample(null);
-    invalidateRenderedPlan();
-  });
+  form.addEventListener('input', handleEdit);
+  form.addEventListener('change', handleEdit);
 
   document.getElementById('reset-button').addEventListener('click', resetAll);
   document.getElementById('example-button').addEventListener('click', () => {
