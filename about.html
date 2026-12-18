@@ -55,7 +55,7 @@
 
     <h2>Verification status</h2>
     <p>The repository includes dependency-free <code>node:test</code> suites for the sample-size math (both designs), validation, share-link round-trips, the conditional power wording, the interval method, the calculated “Your plan” table row, the form-edit validation rule, and the server/CSP contract. A static page-contract suite checks element IDs, labels, ARIA references, remote-asset absence, and responsive/print/reduced-motion CSS.</p>
-    <p class="doc__note">The suites are included but have not been executed against this deployment. The Chromium desktop/mobile journey, keyboard-only flow, 200% zoom, reduced-motion, one-page A4 print, clipboard-denied fallback, blocked-storage warning, and share-link restore/damage checks remain manual. Do not treat this build as browser-verified until those checks are run.</p>
+    <p class="doc__note">The four suites contain 54 <code>node:test</code> cases; the most recent recorded run passed all 54. Those suites do not cover the browser journey: the Chromium desktop/mobile pass, keyboard-only flow, 200% zoom, reduced motion, A4 print fit, clipboard-denied fallback, blocked-storage warning, and share-link restore/damage remain manual checks. Do not treat this build as browser-verified until those checks are recorded.</p>
 
     <h2>AI and source disclosure</h2>
     <p>This project was built with AI assistance (DeepSeek V4.1 Flash). The event permits AI-assisted development with disclosure. The runtime uses no external code, copied assets, or AI. The repository README lists the official API documentation consulted for a possible future adapter. The code is MIT licensed.</p>

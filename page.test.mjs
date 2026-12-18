@@ -162,7 +162,8 @@ test('the about page is a rendered, offline explanation with no remote assets', 
   assert.match(about, /underpowered/i);
   assert.match(about, /1\.96/);
   assert.match(about, /Verification status/);
-  assert.match(about, /not been executed|not executed/i);
+  assert.match(about, /54/);
+  assert.match(about, /remain manual/i);
   assert.match(about, /href="\.\/"/);
   assert.match(about, /MIT license/);
   assert.doesNotMatch(about, /(?:src|href)="(?:https?:)?\/\//i);

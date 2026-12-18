@@ -10,7 +10,7 @@ Testable is a dependency-free, offline fair-test planner for student experiments
 - six design-specific validity checks;
 - an optional biggest-threat field that travels with the plan;
 - a share link that encodes the plan in the URL fragment;
-- a one-page printable protocol card.
+- an A4 print stylesheet that lays out the card without the form or export controls.
 
 It is a planning instrument, not an analysis tool. It never receives observations, computes p-values from student data, gives advice, or calls an external API.
 
@@ -38,6 +38,15 @@ No credentials, API keys, database, or account are required. The app also works 
 ```bash
 PORT=4173 HOST=0.0.0.0 node server.mjs
 ```
+
+Check the server contract without a browser:
+
+```bash
+curl -s http://localhost:4173/healthz
+# {"status":"ok","service":"testable","network":"disabled","serverState":"none","adapters":[]}
+```
+
+The app needs no data directory, database, or key. If a future version stores server-side state, it must live under `DATA_DIR`, fall back to a temporary directory in tests, and never write into the read-only project tree.
 
 ## Tests
 
@@ -68,7 +77,7 @@ The tests are dependency-free, require no provider keys, and make no requests to
 | Decision rule | Claims support only when the observed difference reaches the target and the 95% interval excludes zero; otherwise the result is `inconclusive`, never "no effect". The card gives `SE = sqrt(sA²/nA + sB²/nB)` for independent groups or `SE = s_diff/sqrt(n)` for paired data, plus `difference ± 1.96 × SE` and a worked illustration at the planned n. |
 | Threat field | Optional "biggest threat to validity", limited to 200 characters. It appears on the card, in print, in the plain-text export, and in the share link. An empty value is shown as a prompt, not invented. |
 | Share and storage | Versioned, allowlisted base64url JSON in `#p=` (schema v3; v1/v2 links open with safe defaults). Malformed, oversized, wrong-version, missing-field, and prototype-shaped payloads are rejected. The last plan is optionally saved in `localStorage`; a blocked or full store falls back to memory with a visible warning. Reset clears both. |
-| Export | Native one-page A4 print, copy share link, and copy plain text. If the clipboard is denied, a selectable textarea appears and the app does not claim a copy it did not make. |
+| Export | A4 print stylesheet (form, exports, and navigation removed), copy share link, and copy plain text. If the clipboard is denied, a selectable textarea appears and the app does not claim a copy it did not make. Whether a long plan fits on one page is a manual print check, not an automated claim. |
 | Accessibility | Skip link, landmarks, one `h1`, labelled fields, `aria-required`, `aria-describedby`, inline errors plus a summary, `aria-live` result announcements, 44px minimum controls, visible `:focus-visible` outlines, native disclosure elements, reduced-motion handling, and print styles. |
 | Server | Read-only static server, `GET`/`HEAD` only, all interfaces, traversal and dotfile rejection, `nosniff`, no-referrer, a restrictive permissions policy, and a deny-by-default CSP. |
 
@@ -111,7 +120,7 @@ Documentation consulted for a future adapter (not called by this code):
 
 `page.test.mjs` covers static wiring without a browser: element IDs, labels, ARIA references, remote-asset absence, network APIs, the empty adapter disclosure, the design selector, the interval block, the CSP setup path, the about page, the server contract, and the documented commands.
 
-**These suites have not been executed in the environment that wrote this README.** Run `npm run check` and `npm test` before treating the build as green.
+The four suites contain 54 `node:test` cases. The most recent recorded run passed all 54 with no failures and no skips. That record describes one run of the repository, not a live one; re-run `npm run check` and `npm test` to confirm on your machine.
 
 ### Browser checks still required
 
@@ -119,7 +128,7 @@ Documentation consulted for a future adapter (not called by this code):
 - Keyboard-only: skip link, tab order, visible focus, error focus, copy and print controls.
 - 200% zoom and 320px width.
 - `prefers-reduced-motion: reduce`.
-- Print preview: one A4 page, no navigation, form, or export chrome.
+- Print preview: no navigation, form, or export chrome; confirm the card fits one A4 page with a short threat, a long threat, and a paired plan, and adjust the print rules if it spills.
 - Clipboard denied: selectable fallback and no false "copied" message.
 - `localStorage` denied or full: visible memory-only warning.
 - Screen-reader pass over the error summary, result, warnings, and live status.
