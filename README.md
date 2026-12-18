@@ -33,7 +33,7 @@ Environment names:
 | `HOST` | No | `0.0.0.0` | Bind address. Keep `0.0.0.0` for hosted deployment. |
 | `DATA_DIR` | No | unused | The server is stateless and writes no plans. If server state is ever added, it must live under `DATA_DIR` (with a `/tmp` fallback for tests), never in the read-only project tree. |
 
-No credentials, API keys, database, or account are required. The app also works as static files (`index.html`, `styles.css`, `app.js`, `logic.mjs`, `form-state.mjs`); the included server adds the security headers and `/healthz`.
+No credentials, API keys, database, or account are required. The app also works when `index.html`, `styles.css`, `app.js`, `logic.mjs`, and `form-state.mjs` are served as static assets by any read-only host; the included server adds the security headers and `/healthz`. Opening `index.html` directly from the filesystem is not supported because browsers block module imports on `file://`.
 
 ```bash
 PORT=4173 HOST=0.0.0.0 node server.mjs
@@ -43,7 +43,13 @@ Check the server contract without a browser:
 
 ```bash
 curl -s http://localhost:4173/healthz
-# {"status":"ok","service":"testable","network":"disabled","serverState":"none","adapters":[]}
+# {
+#   "status": "ok",
+#   "service": "testable",
+#   "network": "disabled",
+#   "serverState": "none",
+#   "adapters": []
+# }
 ```
 
 The app needs no data directory, database, or key. If a future version stores server-side state, it must live under `DATA_DIR`, fall back to a temporary directory in tests, and never write into the read-only project tree.
@@ -151,7 +157,7 @@ The visual direction is a field notebook: warm paper, dark ink, one safety-orang
 
 ## Attribution and AI use
 
-Built with AI assistance (DeepSeek V4.1 Flash). The event permits AI-assisted development with disclosure. The runtime uses no external code, copied assets, or AI. If submitted, disclose this assistance in the submission's Acknowledgments field.
+Built with AI assistance (DeepSeek V4.1 Flash). The event permits AI-assisted development with disclosure, and that assistance is disclosed here and on the verification page. The runtime uses no external code, copied assets, or AI.
 
 The design direction was informed by public references for data visualisation, structured artifact cards, CSS layout, form semantics, and type scale. No reference assets were copied. Open-Meteo and GitHub API documentation were consulted only to evaluate a possible future adapter; neither service is called by this build.
 
